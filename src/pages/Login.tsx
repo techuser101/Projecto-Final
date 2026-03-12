@@ -1,0 +1,154 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Eye, EyeOff, Mail, Lock, Users, User, ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import appLogo from "@/assets/app-logo.png";
+import heroImage from "@/assets/healthcare-hero.png";
+
+type UserRole = "paciente" | "medico" | "admin";
+
+const Login = () => {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [selectedRole, setSelectedRole] = useState<UserRole>("paciente");
+
+  const roles = [
+    { key: "paciente" as UserRole, label: "Paciente", icon: User, desc: "Acesso ao portal do paciente" },
+    { key: "medico" as UserRole, label: "Médico", icon: Users, desc: "Painel do profissional" },
+    { key: "admin" as UserRole, label: "Admin", icon: ShieldCheck, desc: "Gestão da clínica" },
+  ];
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedRole === "paciente") navigate("/paciente");
+    else if (selectedRole === "medico") navigate("/medico");
+    else navigate("/admin");
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col lg:flex-row">
+      {/* Left side - illustration (hidden on mobile) */}
+      <div className="hidden lg:flex lg:w-1/2 gradient-hero items-center justify-center p-12">
+        <div className="text-center max-w-md">
+          <img src={heroImage} alt="Healthcare" className="w-64 h-64 mx-auto mb-8 animate-float" />
+          <h2 className="text-2xl font-bold text-foreground mb-3">HealthCare Clinic</h2>
+          <p className="text-muted-foreground text-lg">A saúde da sua família é a nossa prioridade</p>
+        </div>
+      </div>
+
+      {/* Right side - login form */}
+      <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
+        <div className="w-full max-w-md animate-slide-up">
+          {/* Logo */}
+          <div className="flex items-center gap-3 mb-8">
+            <img src={appLogo} alt="Logo" className="w-12 h-12" />
+            <div>
+              <h1 className="text-xl font-bold text-foreground">HealthCare</h1>
+              <p className="text-sm text-muted-foreground">Clinic</p>
+            </div>
+          </div>
+
+          <h2 className="text-3xl font-bold text-foreground mb-2">Bem-vindo</h2>
+          <p className="text-muted-foreground mb-8">Faça login para acessar sua conta</p>
+
+          {/* Role selector */}
+          <div className="grid grid-cols-3 gap-2 mb-8">
+            {roles.map((role) => (
+              <button
+                key={role.key}
+                onClick={() => setSelectedRole(role.key)}
+                className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all ${
+                  selectedRole === role.key
+                    ? "border-primary bg-secondary text-secondary-foreground shadow-card"
+                    : "border-border bg-card text-muted-foreground hover:border-primary/30"
+                }`}
+              >
+                <role.icon className="w-5 h-5" />
+                <span className="text-xs font-semibold">{role.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="relative">
+              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                type="email"
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="pl-10 h-12 rounded-xl bg-card border-border"
+              />
+            </div>
+
+            <div className="relative">
+              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                type={showPassword ? "text" : "password"}
+                placeholder="Senha"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="pl-10 pr-10 h-12 rounded-xl bg-card border-border"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
+                <input type="checkbox" className="rounded border-border accent-primary" />
+                Lembrar-me
+              </label>
+              <button type="button" className="text-sm text-primary font-medium hover:underline">
+                Esqueci minha senha
+              </button>
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full h-12 rounded-xl gradient-primary text-primary-foreground font-semibold text-base shadow-button hover:opacity-90 transition-opacity"
+            >
+              Entrar
+            </Button>
+          </form>
+
+          <div className="mt-6 text-center">
+            <p className="text-sm text-muted-foreground mb-4">OU CRIAR NOVA CONTA</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                variant="outline"
+                onClick={() => navigate("/registro/familia")}
+                className="h-11 rounded-xl border-border"
+              >
+                <Users className="w-4 h-4 mr-2" />
+                Conta Familiar
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => navigate("/registro/individual")}
+                className="h-11 rounded-xl border-border"
+              >
+                <User className="w-4 h-4 mr-2" />
+                Conta Individual
+              </Button>
+            </div>
+          </div>
+
+          <p className="text-center text-xs text-muted-foreground mt-8">
+            Precisa de ajuda? <button className="text-primary font-medium">Contato Suporte</button>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Login;
