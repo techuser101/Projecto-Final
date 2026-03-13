@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Mail, Lock, Users, User, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { motion } from "framer-motion";
 import appLogo from "@/assets/app-logo.png";
 import heroImage from "@/assets/healthcare-hero.png";
 
@@ -16,8 +17,8 @@ const Login = () => {
   const [selectedRole, setSelectedRole] = useState<UserRole>("paciente");
 
   const roles = [
-    { key: "paciente" as UserRole, label: "Paciente", icon: User, desc: "Acesso ao portal do paciente" },
-    { key: "medico" as UserRole, label: "Médico", icon: Users, desc: "Painel do profissional" },
+    { key: "paciente" as UserRole, label: "Paciente", icon: User, desc: "Portal do paciente" },
+    { key: "medico" as UserRole, label: "Médico", icon: Users, desc: "Painel profissional" },
     { key: "admin" as UserRole, label: "Admin", icon: ShieldCheck, desc: "Gestão da clínica" },
   ];
 
@@ -30,37 +31,48 @@ const Login = () => {
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
-      {/* Left side - illustration (hidden on mobile) */}
+      {/* Left side - illustration */}
       <div className="hidden lg:flex lg:w-1/2 gradient-hero items-center justify-center p-12">
-        <div className="text-center max-w-md">
-          <img src={heroImage} alt="Healthcare" className="w-64 h-64 mx-auto mb-8 animate-float" />
-          <h2 className="text-2xl font-bold text-foreground mb-3">HealthCare Clinic</h2>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.6 }}
+          className="text-center max-w-md"
+        >
+          <img src={heroImage} alt="Global Diagnostic" className="w-72 h-72 mx-auto mb-8 animate-float" />
+          <h2 className="text-2xl font-bold text-foreground mb-3">Global Diagnostic</h2>
           <p className="text-muted-foreground text-lg">A saúde da sua família é a nossa prioridade</p>
-        </div>
+        </motion.div>
       </div>
 
       {/* Right side - login form */}
       <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
-        <div className="w-full max-w-md animate-slide-up">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+          className="w-full max-w-md"
+        >
           {/* Logo */}
           <div className="flex items-center gap-3 mb-8">
             <img src={appLogo} alt="Logo" className="w-12 h-12" />
             <div>
-              <h1 className="text-xl font-bold text-foreground">HealthCare</h1>
-              <p className="text-sm text-muted-foreground">Clinic</p>
+              <h1 className="text-xl font-bold text-foreground">Global Diagnostic</h1>
+              <p className="text-xs text-muted-foreground">Cuidar é a nossa missão</p>
             </div>
           </div>
 
-          <h2 className="text-3xl font-bold text-foreground mb-2">Bem-vindo</h2>
+          <h2 className="text-3xl font-bold text-foreground mb-1">Bem-vindo</h2>
           <p className="text-muted-foreground mb-8">Faça login para acessar sua conta</p>
 
           {/* Role selector */}
           <div className="grid grid-cols-3 gap-2 mb-8">
             {roles.map((role) => (
-              <button
+              <motion.button
                 key={role.key}
+                whileTap={{ scale: 0.95 }}
                 onClick={() => setSelectedRole(role.key)}
-                className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all ${
+                className={`flex flex-col items-center gap-1.5 p-3.5 rounded-2xl border-2 transition-all ${
                   selectedRole === role.key
                     ? "border-primary bg-secondary text-secondary-foreground shadow-card"
                     : "border-border bg-card text-muted-foreground hover:border-primary/30"
@@ -68,7 +80,7 @@ const Login = () => {
               >
                 <role.icon className="w-5 h-5" />
                 <span className="text-xs font-semibold">{role.label}</span>
-              </button>
+              </motion.button>
             ))}
           </div>
 
@@ -112,12 +124,14 @@ const Login = () => {
               </button>
             </div>
 
-            <Button
-              type="submit"
-              className="w-full h-12 rounded-xl gradient-primary text-primary-foreground font-semibold text-base shadow-button hover:opacity-90 transition-opacity"
-            >
-              Entrar
-            </Button>
+            <motion.div whileTap={{ scale: 0.98 }}>
+              <Button
+                type="submit"
+                className="w-full h-12 rounded-xl gradient-primary text-primary-foreground font-semibold text-base shadow-button hover:opacity-90 transition-opacity"
+              >
+                Entrar
+              </Button>
+            </motion.div>
           </form>
 
           <div className="mt-6 text-center">
@@ -145,7 +159,7 @@ const Login = () => {
           <p className="text-center text-xs text-muted-foreground mt-8">
             Precisa de ajuda? <button className="text-primary font-medium">Contato Suporte</button>
           </p>
-        </div>
+        </motion.div>
       </div>
     </div>
   );
