@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import MobileLayout from "@/components/MobileLayout";
 
 const events = [
@@ -27,15 +28,21 @@ const HealthTimeline = () => {
     <MobileLayout role="paciente">
       <div className="px-4 pt-4">
         <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => navigate(-1)} className="p-1.5">
+          <motion.button whileTap={{ scale: 0.9 }} onClick={() => navigate(-1)} className="p-1.5">
             <ArrowLeft className="w-5 h-5 text-foreground" />
-          </button>
+          </motion.button>
           <h1 className="text-xl font-bold text-foreground">Histórico de Saúde</h1>
         </div>
 
         <div className="space-y-0">
           {events.map((event, i) => (
-            <div key={i} className="flex gap-4 animate-slide-up" style={{ animationDelay: `${i * 0.05}s` }}>
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: i * 0.06 }}
+              className="flex gap-4"
+            >
               <div className="flex flex-col items-center">
                 <div className={`w-3.5 h-3.5 rounded-full ${typeColors[event.type]} ring-4 ring-background`} />
                 {i < events.length - 1 && <div className="w-0.5 flex-1 bg-border" />}
@@ -49,7 +56,7 @@ const HealthTimeline = () => {
                   <p className="text-xs text-muted-foreground">{event.desc}</p>
                 </div>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>

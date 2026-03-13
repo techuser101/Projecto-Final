@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   Home, MessageCircle, Calendar, Activity, Settings,
   LayoutDashboard, Users, ClipboardList
@@ -40,20 +41,19 @@ const BottomNavigation = ({ role }: BottomNavigationProps) => {
         {items.map((item) => {
           const isActive = location.pathname === item.path;
           return (
-            <button
+            <motion.button
               key={item.path}
+              whileTap={{ scale: 0.9 }}
               onClick={() => navigate(item.path)}
               className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-w-[60px] ${
-                isActive
-                  ? "text-primary"
-                  : "text-muted-foreground"
+                isActive ? "text-primary" : "text-muted-foreground"
               }`}
             >
               <div className={`p-1.5 rounded-xl transition-all ${isActive ? "bg-secondary" : ""}`}>
                 <item.icon className="w-5 h-5" />
               </div>
               <span className="text-[10px] font-semibold">{item.label}</span>
-            </button>
+            </motion.button>
           );
         })}
       </div>

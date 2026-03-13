@@ -2,15 +2,18 @@ import MobileLayout from "@/components/MobileLayout";
 import { Calendar, Clock, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
+import { motion } from "framer-motion";
+import doctorMale from "@/assets/doctor-male.jpg";
+import doctorFemale from "@/assets/doctor-female.jpg";
 
 const appointments = {
   upcoming: [
-    { doctor: "Dr. Carlos Mendes", specialty: "Clínica Geral", date: "15 Mai", time: "10:00", type: "Presencial" },
-    { doctor: "Dra. Ana Souza", specialty: "Otorrino", date: "20 Mai", time: "14:30", type: "Vídeo" },
+    { doctor: "Dr. Carlos Mendes", specialty: "Clínica Geral", date: "15 Mai", time: "10:00", type: "Presencial", img: "male" },
+    { doctor: "Dra. Ana Souza", specialty: "Otorrino", date: "20 Mai", time: "14:30", type: "Vídeo", img: "female" },
   ],
   past: [
-    { doctor: "Dr. Carlos Mendes", specialty: "Clínica Geral", date: "10 Mai", time: "10:00", type: "Presencial" },
-    { doctor: "Dra. Juliana Lima", specialty: "Dermatologia", date: "28 Abr", time: "09:00", type: "Presencial" },
+    { doctor: "Dr. Carlos Mendes", specialty: "Clínica Geral", date: "10 Mai", time: "10:00", type: "Presencial", img: "male" },
+    { doctor: "Dra. Juliana Lima", specialty: "Dermatologia", date: "28 Abr", time: "09:00", type: "Presencial", img: "female" },
   ],
 };
 
@@ -37,9 +40,19 @@ const PatientAppointments = () => {
 
         <div className="space-y-3">
           {appointments[tab].map((appt, i) => (
-            <div key={i} className="bg-card rounded-2xl p-4 border border-border shadow-card flex items-center gap-3">
-              <div className="w-12 h-12 gradient-primary rounded-xl flex items-center justify-center flex-shrink-0">
-                <Calendar className="w-5 h-5 text-primary-foreground" />
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.08 }}
+              className="bg-card rounded-2xl p-4 border border-border shadow-card flex items-center gap-3"
+            >
+              <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0">
+                <img
+                  src={appt.img === "female" ? doctorFemale : doctorMale}
+                  alt={appt.doctor}
+                  className="w-full h-full object-cover"
+                />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-bold text-foreground truncate">{appt.doctor}</p>
@@ -51,14 +64,16 @@ const PatientAppointments = () => {
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-            </div>
+            </motion.div>
           ))}
         </div>
 
         {tab === "upcoming" && (
-          <Button className="w-full mt-5 h-12 rounded-xl gradient-primary text-primary-foreground font-semibold shadow-button">
-            Agendar Nova Consulta
-          </Button>
+          <motion.div whileTap={{ scale: 0.98 }}>
+            <Button className="w-full mt-5 h-12 rounded-xl gradient-primary text-primary-foreground font-semibold shadow-button">
+              Agendar Nova Consulta
+            </Button>
+          </motion.div>
         )}
       </div>
     </MobileLayout>

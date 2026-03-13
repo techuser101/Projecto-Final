@@ -1,10 +1,11 @@
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Calendar, Users, FileText, MessageCircle, Clock,
-  AlertTriangle, ChevronRight, LogOut, Activity
+  ChevronRight, LogOut, Activity
 } from "lucide-react";
+import { motion } from "framer-motion";
 import MobileLayout from "@/components/MobileLayout";
+import doctorMale from "@/assets/doctor-male.jpg";
 
 const todayAppointments = [
   { patient: "Maria Silva", time: "10:00", problem: "Tosse e febre", urgency: "Moderado", hasTriageReport: true },
@@ -26,14 +27,23 @@ const DoctorDashboard = () => {
       {/* Header */}
       <div className="gradient-hero px-4 pt-6 pb-6">
         <div className="flex items-center justify-between mb-5">
-          <div>
-            <p className="text-sm text-muted-foreground">Bom dia,</p>
-            <h1 className="text-2xl font-bold text-foreground">Dr. Carlos Mendes</h1>
-            <p className="text-xs text-primary font-semibold mt-0.5">Clínica Geral • De Plantão</p>
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl overflow-hidden border-2 border-primary/20">
+              <img src={doctorMale} alt="Dr. Carlos" className="w-full h-full object-cover" />
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground">Bom dia,</p>
+              <h1 className="text-xl font-bold text-foreground">Dr. Carlos Mendes</h1>
+              <p className="text-xs text-primary font-semibold">Global Diagnostic • De Plantão</p>
+            </div>
           </div>
-          <button onClick={() => navigate("/")} className="p-2.5 bg-card rounded-xl shadow-card">
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            onClick={() => navigate("/")}
+            className="p-2.5 bg-card rounded-xl shadow-card"
+          >
             <LogOut className="w-5 h-5 text-muted-foreground" />
-          </button>
+          </motion.button>
         </div>
 
         {/* Stats */}
@@ -43,11 +53,17 @@ const DoctorDashboard = () => {
             { label: "Consultas Hoje", value: "3", icon: Calendar },
             { label: "Triagens IA", value: "5", icon: Activity },
           ].map((stat, i) => (
-            <div key={i} className="bg-card rounded-xl p-3 shadow-card border border-border text-center">
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.08 }}
+              className="bg-card rounded-xl p-3 shadow-card border border-border text-center"
+            >
               <stat.icon className="w-4 h-4 text-primary mx-auto mb-1" />
               <p className="text-lg font-bold text-foreground">{stat.value}</p>
               <p className="text-[10px] text-muted-foreground">{stat.label}</p>
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>
@@ -61,17 +77,21 @@ const DoctorDashboard = () => {
           </div>
           <div className="space-y-2.5">
             {todayAppointments.map((appt, i) => (
-              <div key={i} className="bg-card rounded-2xl p-4 border border-border shadow-card">
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.2 + i * 0.08 }}
+                className="bg-card rounded-2xl p-4 border border-border shadow-card"
+              >
                 <div className="flex items-start justify-between mb-2">
                   <div>
                     <p className="text-sm font-bold text-foreground">{appt.patient}</p>
                     <p className="text-xs text-muted-foreground">{appt.problem}</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${urgencyColors[appt.urgency]}`}>
-                      {appt.urgency}
-                    </span>
-                  </div>
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${urgencyColors[appt.urgency]}`}>
+                    {appt.urgency}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -89,7 +109,7 @@ const DoctorDashboard = () => {
                     </button>
                   </div>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -102,7 +122,13 @@ const DoctorDashboard = () => {
               { patient: "Maria Silva", symptoms: "Tosse, febre leve", urgency: "Moderado", date: "Hoje, 09:30" },
               { patient: "João Santos", symptoms: "Dor lombar, rigidez", urgency: "Baixo", date: "Ontem, 18:00" },
             ].map((report, i) => (
-              <div key={i} className="bg-card rounded-2xl p-4 border border-border shadow-card flex items-center gap-3">
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.4 + i * 0.08 }}
+                className="bg-card rounded-2xl p-4 border border-border shadow-card flex items-center gap-3"
+              >
                 <div className="w-10 h-10 bg-secondary rounded-xl flex items-center justify-center">
                   <FileText className="w-5 h-5 text-primary" />
                 </div>
@@ -117,7 +143,7 @@ const DoctorDashboard = () => {
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
