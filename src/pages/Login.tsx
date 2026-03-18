@@ -4,6 +4,8 @@ import { Eye, EyeOff, Mail, Lock, Users, User, ShieldCheck } from "lucide-react"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { motion } from "framer-motion";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
 import appLogo from "@/assets/app-logo.png";
 import heroImage from "@/assets/healthcare-hero.png";
 
@@ -11,10 +13,18 @@ type UserRole = "paciente" | "medico" | "admin";
 
 const Login = () => {
   const navigate = useNavigate();
+  const { signIn, session, role: userRole } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [selectedRole, setSelectedRole] = useState<UserRole>("paciente");
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Redirect if already logged in
+  if (session) {
+    navigate(`/${userRole}`, { replace: true });
+    return null;
+  }
 
   const roles = [
     { key: "paciente" as UserRole, label: "Paciente", icon: User, desc: "Portal do paciente" },
@@ -22,11 +32,22 @@ const Login = () => {
     { key: "admin" as UserRole, label: "Admin", icon: ShieldCheck, desc: "Gestão da clínica" },
   ];
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedRole === "paciente") navigate("/paciente");
-    else if (selectedRole === "medico") navigate("/medico");
-    else navigate("/admin");
+    if (!email || !password) {
+      toast.error("Preencha todos os campos");
+      return;
+    }
+    setIsLoading(true);
+    const { error } = await signIn(email, password);
+    setIsLoading(false);
+
+    if (error) {
+      toast.error(error.message === "Invalid login credentials" ? "Email ou senha incorretos" : error.message);
+    } else {
+      toast.success("Login realizado com sucesso!");
+      // Auth context will redirect based on role
+    }
   };
 
   return (
@@ -53,7 +74,6 @@ const Login = () => {
           transition={{ duration: 0.5, delay: 0.1 }}
           className="w-full max-w-md"
         >
-          {/* Logo */}
           <div className="flex items-center gap-3 mb-8">
             <img src={appLogo} alt="Logo" className="w-12 h-12" />
             <div>
@@ -65,7 +85,7 @@ const Login = () => {
           <h2 className="text-3xl font-bold text-foreground mb-1">Bem-vindo</h2>
           <p className="text-muted-foreground mb-8">Faça login para acessar sua conta</p>
 
-          {/* Role selector */}
+          {/* Role selector - visual only, actual role comes from DB */}
           <div className="grid grid-cols-3 gap-2 mb-8">
             {roles.map((role) => (
               <motion.button
@@ -93,6 +113,7 @@ const Login = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="pl-10 h-12 rounded-xl bg-card border-border"
+                disabled={isLoading}
               />
             </div>
 
@@ -104,6 +125,7 @@ const Login = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="pl-10 pr-10 h-12 rounded-xl bg-card border-border"
+                disabled={isLoading}
               />
               <button
                 type="button"
@@ -127,9 +149,14 @@ const Login = () => {
             <motion.div whileTap={{ scale: 0.98 }}>
               <Button
                 type="submit"
+                disabled={isLoading}
                 className="w-full h-12 rounded-xl gradient-primary text-primary-foreground font-semibold text-base shadow-button hover:opacity-90 transition-opacity"
               >
-                Entrar
+                {isLoading ? (
+                  <div className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  "Entrar"
+                )}
               </Button>
             </motion.div>
           </form>
@@ -137,21 +164,11 @@ const Login = () => {
           <div className="mt-6 text-center">
             <p className="text-sm text-muted-foreground mb-4">OU CRIAR NOVA CONTA</p>
             <div className="grid grid-cols-2 gap-3">
-              <Button
-                variant="outline"
-                onClick={() => navigate("/registro/familia")}
-                className="h-11 rounded-xl border-border"
-              >
-                <Users className="w-4 h-4 mr-2" />
-                Conta Familiar
+              <Button variant="outline" onClick={() => navigate("/registro/familia")} className="h-11 rounded-xl border-border">
+                <Users className="w-4 h-4 mr-2" /> Conta Familiar
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => navigate("/registro/individual")}
-                className="h-11 rounded-xl border-border"
-              >
-                <User className="w-4 h-4 mr-2" />
-                Conta Individual
+              <Button variant="outline" onClick={() => navigate("/registro/individual")} className="h-11 rounded-xl border-border">
+                <User className="w-4 h-4 mr-2" /> Conta Individual
               </Button>
             </div>
           </div>
