@@ -14,42 +14,293 @@ export type Database = {
   }
   public: {
     Tables: {
+      appointments: {
+        Row: {
+          appointment_date: string
+          created_at: string
+          doctor_id: string | null
+          id: string
+          notes: string | null
+          patient_id: string
+          specialty: string
+          status: string
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          appointment_date: string
+          created_at?: string
+          doctor_id?: string | null
+          id?: string
+          notes?: string | null
+          patient_id: string
+          specialty?: string
+          status?: string
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          appointment_date?: string
+          created_at?: string
+          doctor_id?: string | null
+          id?: string
+          notes?: string | null
+          patient_id?: string
+          specialty?: string
+          status?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      medical_files: {
+        Row: {
+          created_at: string
+          description: string | null
+          file_name: string
+          file_path: string
+          file_type: string
+          id: string
+          patient_id: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          file_name: string
+          file_path: string
+          file_type?: string
+          id?: string
+          patient_id: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          file_name?: string
+          file_path?: string
+          file_type?: string
+          id?: string
+          patient_id?: string
+          uploaded_by?: string | null
+        }
+        Relationships: []
+      }
+      messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          is_read: boolean | null
+          receiver_id: string
+          sender_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          is_read?: boolean | null
+          receiver_id: string
+          sender_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          is_read?: boolean | null
+          receiver_id?: string
+          sender_id?: string
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          data: Json | null
+          id: string
+          is_read: boolean | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          data?: Json | null
+          id?: string
+          is_read?: boolean | null
+          title: string
+          type?: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          data?: Json | null
+          id?: string
+          is_read?: boolean | null
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
+          avatar_url: string | null
+          birthdate: string | null
           created_at: string
           email: string | null
           id: string
           name: string | null
+          phone: string | null
           plan: string
           updated_at: string
         }
         Insert: {
+          avatar_url?: string | null
+          birthdate?: string | null
           created_at?: string
           email?: string | null
           id: string
           name?: string | null
+          phone?: string | null
           plan?: string
           updated_at?: string
         }
         Update: {
+          avatar_url?: string | null
+          birthdate?: string | null
           created_at?: string
           email?: string | null
           id?: string
           name?: string | null
+          phone?: string | null
           plan?: string
           updated_at?: string
         }
         Relationships: []
+      }
+      triage_sessions: {
+        Row: {
+          ai_summary: Json | null
+          created_at: string
+          id: string
+          is_emergency: boolean | null
+          patient_id: string
+          recommended_specialty: string | null
+          status: string
+          symptoms: string | null
+          updated_at: string
+          urgency_level: string | null
+        }
+        Insert: {
+          ai_summary?: Json | null
+          created_at?: string
+          id?: string
+          is_emergency?: boolean | null
+          patient_id: string
+          recommended_specialty?: string | null
+          status?: string
+          symptoms?: string | null
+          updated_at?: string
+          urgency_level?: string | null
+        }
+        Update: {
+          ai_summary?: Json | null
+          created_at?: string
+          id?: string
+          is_emergency?: boolean | null
+          patient_id?: string
+          recommended_specialty?: string | null
+          status?: string
+          symptoms?: string | null
+          updated_at?: string
+          urgency_level?: string | null
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      video_calls: {
+        Row: {
+          appointment_id: string | null
+          created_at: string
+          doctor_id: string
+          ended_at: string | null
+          id: string
+          patient_id: string
+          room_name: string
+          room_url: string
+          started_at: string | null
+          status: string
+        }
+        Insert: {
+          appointment_id?: string | null
+          created_at?: string
+          doctor_id: string
+          ended_at?: string | null
+          id?: string
+          patient_id: string
+          room_name: string
+          room_url: string
+          started_at?: string | null
+          status?: string
+        }
+        Update: {
+          appointment_id?: string | null
+          created_at?: string
+          doctor_id?: string
+          ended_at?: string | null
+          id?: string
+          patient_id?: string
+          room_name?: string
+          room_url?: string
+          started_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_calls_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "paciente" | "medico" | "admin"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -176,6 +427,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["paciente", "medico", "admin"],
+    },
   },
 } as const
