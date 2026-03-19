@@ -1,95 +1,184 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ArrowLeft, Send, Phone, Video } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import MobileLayout from "@/components/MobileLayout";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { useRealtimeMessages } from "@/hooks/useRealtimeMessages";
+import { toast } from "sonner";
 import doctorMale from "@/assets/doctor-male.jpg";
 import doctorFemale from "@/assets/doctor-female.jpg";
 
-interface Conversation {
-  id: number;
+interface Contact {
+  id: string;
   name: string;
+  email: string;
+  avatar_url: string | null;
   role: string;
-  lastMessage: string;
-  time: string;
-  unread: number;
-  avatar: string;
-  img?: string;
+  lastMessage?: string;
+  lastTime?: string;
+  unread?: number;
 }
-
-interface ChatMessage {
-  id: number;
-  sender: "me" | "other";
-  text: string;
-  time: string;
-}
-
-const conversations: Conversation[] = [
-  { id: 1, name: "Dr. Carlos Mendes", role: "Clínica Geral", lastMessage: "Os resultados do exame ficaram bons.", time: "10:30", unread: 2, avatar: "CM", img: "male" },
-  { id: 2, name: "Dra. Ana Souza", role: "Otorrino", lastMessage: "Pode agendar o retorno para a próxima semana.", time: "09:15", unread: 0, avatar: "AS", img: "female" },
-  { id: 3, name: "Dr. Rafael Lima", role: "Cardiologia", lastMessage: "Continue com a medicação.", time: "Ontem", unread: 1, avatar: "RL", img: "male" },
-];
-
-const chatMessages: ChatMessage[] = [
-  { id: 1, sender: "other", text: "Olá Maria, sou o Dr. Carlos Mendes. Vou ajudá-la com suas queixas de saúde.", time: "10:00" },
-  { id: 2, sender: "other", text: "É muito importante que eu possa identificar os sintomas corretamente para indicar o melhor tratamento.", time: "10:02" },
-  { id: 3, sender: "me", text: "Bom dia, doutor! Estou com tosse há 3 dias e uma febre leve.", time: "10:05" },
-  { id: 4, sender: "other", text: "Entendi. Os resultados do exame ficaram bons. Vou receitar um medicamento para a tosse.", time: "10:30" },
-];
 
 const Messages = () => {
   const navigate = useNavigate();
-  const [selectedChat, setSelectedChat] = useState<number | null>(null);
+  const { user, role: userRole } = useAuth();
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [newMessage, setNewMessage] = useState("");
+  const [loadingContacts, setLoadingContacts] = useState(true);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const activeConversation = conversations.find((c) => c.id === selectedChat);
+  const { messages, loading: messagesLoading, sendMessage } = useRealtimeMessages(selectedContact?.id);
 
-  const getAvatarImg = (type?: string) => (type === "female" ? doctorFemale : doctorMale);
+  // Load contacts - doctors for patients, patients for doctors
+  useEffect(() => {
+    if (!user) return;
+    const loadContacts = async () => {
+      // Get all users who have exchanged messages with current user
+      const { data: sentTo } = await supabase
+        .from("messages")
+        .select("receiver_id")
+        .eq("sender_id", user.id);
+      const { data: receivedFrom } = await supabase
+        .from("messages")
+        .select("sender_id")
+        .eq("receiver_id", user.id);
 
-  if (selectedChat && activeConversation) {
+      const contactIds = new Set<string>();
+      sentTo?.forEach(m => contactIds.add(m.receiver_id));
+      receivedFrom?.forEach(m => contactIds.add(m.sender_id));
+
+      // Also load doctors/patients based on role
+      const targetRole = userRole === "paciente" ? "medico" : "paciente";
+      const { data: roleUsers } = await supabase
+        .from("user_roles")
+        .select("user_id")
+        .eq("role", targetRole);
+      roleUsers?.forEach(r => contactIds.add(r.user_id));
+
+      if (contactIds.size === 0) {
+        setLoadingContacts(false);
+        return;
+      }
+
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("id, name, email, avatar_url")
+        .in("id", Array.from(contactIds));
+
+      if (profiles) {
+        const contactList: Contact[] = [];
+        for (const p of profiles) {
+          if (p.id === user.id) continue;
+          // Get last message
+          const { data: lastMsg } = await supabase
+            .from("messages")
+            .select("content, created_at")
+            .or(`and(sender_id.eq.${user.id},receiver_id.eq.${p.id}),and(sender_id.eq.${p.id},receiver_id.eq.${user.id})`)
+            .order("created_at", { ascending: false })
+            .limit(1);
+
+          // Get unread count
+          const { count } = await supabase
+            .from("messages")
+            .select("*", { count: "exact", head: true })
+            .eq("sender_id", p.id)
+            .eq("receiver_id", user.id)
+            .eq("is_read", false);
+
+          contactList.push({
+            id: p.id,
+            name: p.name || p.email || "Usuário",
+            email: p.email || "",
+            avatar_url: p.avatar_url,
+            role: targetRole,
+            lastMessage: lastMsg?.[0]?.content || "Iniciar conversa",
+            lastTime: lastMsg?.[0]?.created_at
+              ? new Date(lastMsg[0].created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+              : "",
+            unread: count || 0,
+          });
+        }
+        setContacts(contactList);
+      }
+      setLoadingContacts(false);
+    };
+    loadContacts();
+  }, [user, userRole]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const handleSend = async () => {
+    if (!newMessage.trim()) return;
+    await sendMessage(newMessage);
+    setNewMessage("");
+  };
+
+  const getAvatar = (contact: Contact) => {
+    if (contact.avatar_url) return contact.avatar_url;
+    return contact.role === "medico" ? doctorMale : doctorFemale;
+  };
+
+  if (selectedContact) {
     return (
-      <MobileLayout role="paciente" hideNav>
+      <MobileLayout role={userRole as any} hideNav>
         {/* Chat Header */}
         <div className="sticky top-0 z-30 bg-card/95 backdrop-blur-lg border-b border-border px-4 py-3">
           <div className="flex items-center gap-3">
-            <button onClick={() => setSelectedChat(null)} className="p-1">
+            <button onClick={() => setSelectedContact(null)} className="p-1">
               <ArrowLeft className="w-5 h-5 text-foreground" />
             </button>
             <div className="w-10 h-10 rounded-full overflow-hidden">
-              <img src={getAvatarImg(activeConversation.img)} alt={activeConversation.name} className="w-full h-full object-cover" />
+              <img src={getAvatar(selectedContact)} alt={selectedContact.name} className="w-full h-full object-cover" />
             </div>
             <div className="flex-1">
-              <p className="text-sm font-bold text-foreground">{activeConversation.name}</p>
+              <p className="text-sm font-bold text-foreground">{selectedContact.name}</p>
               <p className="text-xs text-success">Online</p>
             </div>
-            <button className="p-2"><Phone className="w-4 h-4 text-muted-foreground" /></button>
-            <button className="p-2"><Video className="w-4 h-4 text-muted-foreground" /></button>
+            <button className="p-2" onClick={() => navigate("/videochamada?room=demo")}>
+              <Video className="w-4 h-4 text-muted-foreground" />
+            </button>
           </div>
         </div>
 
         {/* Messages */}
         <div className="flex-1 px-4 py-4 space-y-3">
-          {chatMessages.map((msg, i) => (
-            <motion.div
-              key={msg.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
-              className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"}`}
-            >
-              <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
-                msg.sender === "me"
-                  ? "gradient-primary text-primary-foreground rounded-br-md"
-                  : "bg-card border border-border text-foreground rounded-bl-md shadow-card"
-              }`}>
-                <p className="text-sm">{msg.text}</p>
-                <p className={`text-[10px] mt-1 ${msg.sender === "me" ? "text-primary-foreground/60" : "text-muted-foreground"}`}>
-                  {msg.time}
-                </p>
-              </div>
-            </motion.div>
-          ))}
+          {messagesLoading ? (
+            <div className="flex justify-center py-8">
+              <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="text-center py-8">
+              <p className="text-sm text-muted-foreground">Nenhuma mensagem ainda. Diga olá!</p>
+            </div>
+          ) : (
+            messages.map((msg, i) => (
+              <motion.div
+                key={msg.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: Math.min(i * 0.02, 0.5) }}
+                className={`flex ${msg.sender_id === user?.id ? "justify-end" : "justify-start"}`}
+              >
+                <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
+                  msg.sender_id === user?.id
+                    ? "gradient-primary text-primary-foreground rounded-br-md"
+                    : "bg-card border border-border text-foreground rounded-bl-md shadow-card"
+                }`}>
+                  <p className="text-sm">{msg.content}</p>
+                  <p className={`text-[10px] mt-1 ${msg.sender_id === user?.id ? "text-primary-foreground/60" : "text-muted-foreground"}`}>
+                    {new Date(msg.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                  </p>
+                </div>
+              </motion.div>
+            ))
+          )}
+          <div ref={messagesEndRef} />
         </div>
 
         {/* Input */}
@@ -100,9 +189,11 @@ const Messages = () => {
               onChange={(e) => setNewMessage(e.target.value)}
               placeholder="Digite uma mensagem..."
               className="h-11 rounded-xl bg-secondary border-0 flex-1"
+              onKeyDown={(e) => e.key === "Enter" && handleSend()}
             />
             <motion.button
               whileTap={{ scale: 0.9 }}
+              onClick={handleSend}
               className="w-11 h-11 gradient-primary rounded-xl flex items-center justify-center shadow-button"
             >
               <Send className="w-4 h-4 text-primary-foreground" />
@@ -114,62 +205,47 @@ const Messages = () => {
   }
 
   return (
-    <MobileLayout role="paciente" title="Mensagens">
+    <MobileLayout role={userRole as any} title="Mensagens">
       <div className="px-4 pt-4">
-        <Input placeholder="Buscar médico..." className="h-11 rounded-xl bg-secondary border-0 mb-4" />
-
-        {/* Active Now */}
-        <div className="mb-5">
-          <h3 className="text-xs font-semibold text-muted-foreground mb-3">ONLINE AGORA</h3>
-          <div className="flex gap-4">
-            {conversations.slice(0, 3).map((c) => (
+        {loadingContacts ? (
+          <div className="flex justify-center py-12">
+            <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : contacts.length === 0 ? (
+          <div className="text-center py-12">
+            <p className="text-muted-foreground text-sm">Nenhum contato disponível ainda.</p>
+            <p className="text-muted-foreground text-xs mt-1">Médicos e pacientes aparecerão aqui automaticamente.</p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {contacts.map((c, i) => (
               <motion.button
                 key={c.id}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setSelectedChat(c.id)}
-                className="flex flex-col items-center gap-1"
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: i * 0.05 }}
+                onClick={() => setSelectedContact(c)}
+                className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-secondary transition-colors"
               >
-                <div className="relative">
-                  <div className="w-12 h-12 rounded-full overflow-hidden">
-                    <img src={getAvatarImg(c.img)} alt={c.name} className="w-full h-full object-cover" />
-                  </div>
-                  <div className="absolute bottom-0 right-0 w-3 h-3 bg-success rounded-full border-2 border-card" />
+                <div className="w-12 h-12 rounded-full overflow-hidden flex-shrink-0">
+                  <img src={getAvatar(c)} alt={c.name} className="w-full h-full object-cover" />
                 </div>
-                <span className="text-[10px] text-muted-foreground">{c.name.split(" ")[0]}</span>
+                <div className="flex-1 text-left min-w-0">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-bold text-foreground">{c.name}</p>
+                    <span className="text-[10px] text-muted-foreground">{c.lastTime}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground truncate">{c.lastMessage}</p>
+                </div>
+                {(c.unread || 0) > 0 && (
+                  <div className="w-5 h-5 gradient-primary rounded-full flex items-center justify-center flex-shrink-0">
+                    <span className="text-[10px] font-bold text-primary-foreground">{c.unread}</span>
+                  </div>
+                )}
               </motion.button>
             ))}
           </div>
-        </div>
-
-        {/* Conversations */}
-        <div className="space-y-1">
-          {conversations.map((c, i) => (
-            <motion.button
-              key={c.id}
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: i * 0.05 }}
-              onClick={() => setSelectedChat(c.id)}
-              className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-secondary transition-colors"
-            >
-              <div className="w-12 h-12 rounded-full overflow-hidden flex-shrink-0">
-                <img src={getAvatarImg(c.img)} alt={c.name} className="w-full h-full object-cover" />
-              </div>
-              <div className="flex-1 text-left min-w-0">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-bold text-foreground">{c.name}</p>
-                  <span className="text-[10px] text-muted-foreground">{c.time}</span>
-                </div>
-                <p className="text-xs text-muted-foreground truncate">{c.lastMessage}</p>
-              </div>
-              {c.unread > 0 && (
-                <div className="w-5 h-5 gradient-primary rounded-full flex items-center justify-center flex-shrink-0">
-                  <span className="text-[10px] font-bold text-primary-foreground">{c.unread}</span>
-                </div>
-              )}
-            </motion.button>
-          ))}
-        </div>
+        )}
       </div>
     </MobileLayout>
   );

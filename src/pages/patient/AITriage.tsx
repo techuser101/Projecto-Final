@@ -69,8 +69,11 @@ const AITriage = () => {
 
     recognition.onresult = (event: any) => {
       const transcript = event.results[0][0].transcript;
-      setInputText(transcript);
       setIsRecording(false);
+      // Auto-send the voice message
+      if (transcript.trim()) {
+        sendMessage(transcript);
+      }
     };
     recognition.onerror = () => setIsRecording(false);
     recognition.onend = () => setIsRecording(false);
