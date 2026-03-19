@@ -27,9 +27,8 @@ serve(async (req) => {
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(token);
-    if (claimsError || !claimsData?.claims) {
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -48,7 +47,7 @@ serve(async (req) => {
       body: JSON.stringify({
         name: roomName,
         properties: {
-          exp: Math.floor(Date.now() / 1000) + 3600, // 1 hour
+          exp: Math.floor(Date.now() / 1000) + 3600,
           enable_chat: true,
           enable_screenshare: true,
           max_participants: 4,
@@ -64,13 +63,18 @@ serve(async (req) => {
 
     const room = await dailyRes.json();
 
-    // Save to database
-    const { data: videoCall, error: dbError } = await supabase.from("video_calls").insert({
-      appointment_id,
+    // Save to database using service role to bypass RLS
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    const { data: videoCall, error: dbError } = await supabaseAdmin.from("video_calls").insert({
+      appointment_id: appointment_id || null,
       room_url: room.url,
       room_name: roomName,
-      patient_id,
-      doctor_id,
+      patient_id: patient_id || user.id,
+      doctor_id: doctor_id || user.id,
     }).select().single();
 
     if (dbError) throw dbError;

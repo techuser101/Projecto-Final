@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Mail, Lock, Users, User, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,28 +9,20 @@ import { toast } from "sonner";
 import appLogo from "@/assets/app-logo.png";
 import heroImage from "@/assets/healthcare-hero.png";
 
-type UserRole = "paciente" | "medico" | "admin";
-
 const Login = () => {
   const navigate = useNavigate();
-  const { signIn, session, role: userRole } = useAuth();
+  const { signIn, session, role: userRole, loading } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [selectedRole, setSelectedRole] = useState<UserRole>("paciente");
   const [isLoading, setIsLoading] = useState(false);
 
   // Redirect if already logged in
-  if (session) {
-    navigate(`/${userRole}`, { replace: true });
-    return null;
-  }
-
-  const roles = [
-    { key: "paciente" as UserRole, label: "Paciente", icon: User, desc: "Portal do paciente" },
-    { key: "medico" as UserRole, label: "Médico", icon: Users, desc: "Painel profissional" },
-    { key: "admin" as UserRole, label: "Admin", icon: ShieldCheck, desc: "Gestão da clínica" },
-  ];
+  useEffect(() => {
+    if (!loading && session) {
+      navigate(`/${userRole}`, { replace: true });
+    }
+  }, [session, userRole, loading, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,9 +38,17 @@ const Login = () => {
       toast.error(error.message === "Invalid login credentials" ? "Email ou senha incorretos" : error.message);
     } else {
       toast.success("Login realizado com sucesso!");
-      // Auth context will redirect based on role
+      // AuthContext handles role detection and the useEffect above handles redirect
     }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
@@ -83,26 +83,7 @@ const Login = () => {
           </div>
 
           <h2 className="text-3xl font-bold text-foreground mb-1">Bem-vindo</h2>
-          <p className="text-muted-foreground mb-8">Faça login para acessar sua conta</p>
-
-          {/* Role selector - visual only, actual role comes from DB */}
-          <div className="grid grid-cols-3 gap-2 mb-8">
-            {roles.map((role) => (
-              <motion.button
-                key={role.key}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setSelectedRole(role.key)}
-                className={`flex flex-col items-center gap-1.5 p-3.5 rounded-2xl border-2 transition-all ${
-                  selectedRole === role.key
-                    ? "border-primary bg-secondary text-secondary-foreground shadow-card"
-                    : "border-border bg-card text-muted-foreground hover:border-primary/30"
-                }`}
-              >
-                <role.icon className="w-5 h-5" />
-                <span className="text-xs font-semibold">{role.label}</span>
-              </motion.button>
-            ))}
-          </div>
+          <p className="text-muted-foreground mb-8">Faça login para acessar sua conta. O sistema detecta automaticamente o seu perfil.</p>
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="relative">
@@ -160,6 +141,23 @@ const Login = () => {
               </Button>
             </motion.div>
           </form>
+
+          {/* Info about roles */}
+          <div className="mt-6 bg-secondary rounded-xl p-4">
+            <p className="text-xs text-muted-foreground text-center mb-3">O sistema detecta automaticamente se você é:</p>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { icon: User, label: "Paciente", color: "text-primary" },
+                { icon: Users, label: "Médico", color: "text-success" },
+                { icon: ShieldCheck, label: "Admin", color: "text-warning" },
+              ].map((r) => (
+                <div key={r.label} className="flex flex-col items-center gap-1 text-center">
+                  <r.icon className={`w-4 h-4 ${r.color}`} />
+                  <span className="text-[10px] font-semibold text-foreground">{r.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
 
           <div className="mt-6 text-center">
             <p className="text-sm text-muted-foreground mb-4">OU CRIAR NOVA CONTA</p>
