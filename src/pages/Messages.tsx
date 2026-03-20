@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { ArrowLeft, Send, Phone, Video } from "lucide-react";
+import { ArrowLeft, Send, Video } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import MobileLayout from "@/components/MobileLayout";
@@ -29,40 +29,26 @@ const Messages = () => {
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [newMessage, setNewMessage] = useState("");
   const [loadingContacts, setLoadingContacts] = useState(true);
+  const [creatingCall, setCreatingCall] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const { messages, loading: messagesLoading, sendMessage } = useRealtimeMessages(selectedContact?.id);
 
-  // Load contacts - doctors for patients, patients for doctors
   useEffect(() => {
     if (!user) return;
     const loadContacts = async () => {
-      // Get all users who have exchanged messages with current user
-      const { data: sentTo } = await supabase
-        .from("messages")
-        .select("receiver_id")
-        .eq("sender_id", user.id);
-      const { data: receivedFrom } = await supabase
-        .from("messages")
-        .select("sender_id")
-        .eq("receiver_id", user.id);
+      const { data: sentTo } = await supabase.from("messages").select("receiver_id").eq("sender_id", user.id);
+      const { data: receivedFrom } = await supabase.from("messages").select("sender_id").eq("receiver_id", user.id);
 
       const contactIds = new Set<string>();
       sentTo?.forEach(m => contactIds.add(m.receiver_id));
       receivedFrom?.forEach(m => contactIds.add(m.sender_id));
 
-      // Also load doctors/patients based on role
       const targetRole = userRole === "paciente" ? "medico" : "paciente";
-      const { data: roleUsers } = await supabase
-        .from("user_roles")
-        .select("user_id")
-        .eq("role", targetRole);
+      const { data: roleUsers } = await supabase.from("user_roles").select("user_id").eq("role", targetRole);
       roleUsers?.forEach(r => contactIds.add(r.user_id));
 
-      if (contactIds.size === 0) {
-        setLoadingContacts(false);
-        return;
-      }
+      if (contactIds.size === 0) { setLoadingContacts(false); return; }
 
       const { data: profiles } = await supabase
         .from("profiles")
@@ -73,7 +59,6 @@ const Messages = () => {
         const contactList: Contact[] = [];
         for (const p of profiles) {
           if (p.id === user.id) continue;
-          // Get last message
           const { data: lastMsg } = await supabase
             .from("messages")
             .select("content, created_at")
@@ -81,7 +66,6 @@ const Messages = () => {
             .order("created_at", { ascending: false })
             .limit(1);
 
-          // Get unread count
           const { count } = await supabase
             .from("messages")
             .select("*", { count: "exact", head: true })
@@ -119,6 +103,32 @@ const Messages = () => {
     setNewMessage("");
   };
 
+  const startVideoCall = async () => {
+    if (!user || !selectedContact) return;
+    setCreatingCall(true);
+
+    const patient_id = userRole === "paciente" ? user.id : selectedContact.id;
+    const doctor_id = userRole === "medico" ? user.id : selectedContact.id;
+
+    try {
+      const { data, error } = await supabase.functions.invoke("create-video-room", {
+        body: { patient_id, doctor_id },
+      });
+
+      if (error) throw error;
+      if (data?.room_url) {
+        navigate(`/videochamada?room=${encodeURIComponent(data.room_url)}`);
+      } else {
+        toast.error("Não foi possível criar a sala de vídeo");
+      }
+    } catch (err: any) {
+      console.error("Video call error:", err);
+      toast.error("Erro ao criar videochamada. Tente novamente.");
+    } finally {
+      setCreatingCall(false);
+    }
+  };
+
   const getAvatar = (contact: Contact) => {
     if (contact.avatar_url) return contact.avatar_url;
     return contact.role === "medico" ? doctorMale : doctorFemale;
@@ -127,7 +137,6 @@ const Messages = () => {
   if (selectedContact) {
     return (
       <MobileLayout role={userRole as any} hideNav>
-        {/* Chat Header */}
         <div className="sticky top-0 z-30 bg-card/95 backdrop-blur-lg border-b border-border px-4 py-3">
           <div className="flex items-center gap-3">
             <button onClick={() => setSelectedContact(null)} className="p-1">
@@ -140,13 +149,20 @@ const Messages = () => {
               <p className="text-sm font-bold text-foreground">{selectedContact.name}</p>
               <p className="text-xs text-success">Online</p>
             </div>
-            <button className="p-2" onClick={() => navigate("/videochamada?room=demo")}>
-              <Video className="w-4 h-4 text-muted-foreground" />
+            <button
+              className="p-2 disabled:opacity-50"
+              onClick={startVideoCall}
+              disabled={creatingCall}
+            >
+              {creatingCall ? (
+                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Video className="w-4 h-4 text-muted-foreground" />
+              )}
             </button>
           </div>
         </div>
 
-        {/* Messages */}
         <div className="flex-1 px-4 py-4 space-y-3">
           {messagesLoading ? (
             <div className="flex justify-center py-8">
@@ -181,7 +197,6 @@ const Messages = () => {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Input */}
         <div className="sticky bottom-0 bg-card/95 backdrop-blur-lg border-t border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <Input

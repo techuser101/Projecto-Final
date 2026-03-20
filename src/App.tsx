@@ -8,6 +8,7 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import Login from "./pages/Login";
 import FamilyRegister from "./pages/register/FamilyRegister";
 import IndividualRegister from "./pages/register/IndividualRegister";
+import DoctorRegister from "./pages/register/DoctorRegister";
 import PatientDashboard from "./pages/patient/PatientDashboard";
 import AITriage from "./pages/patient/AITriage";
 import HealthTimeline from "./pages/patient/HealthTimeline";
@@ -31,6 +32,7 @@ const App = () => (
             <Route path="/" element={<Login />} />
             <Route path="/registro/familia" element={<FamilyRegister />} />
             <Route path="/registro/individual" element={<IndividualRegister />} />
+            <Route path="/registro/medico" element={<DoctorRegister />} />
             <Route path="/paciente" element={<ProtectedRoute allowedRoles={["paciente"]}><PatientDashboard /></ProtectedRoute>} />
             <Route path="/paciente/triagem" element={<ProtectedRoute allowedRoles={["paciente"]}><AITriage /></ProtectedRoute>} />
             <Route path="/paciente/historico" element={<ProtectedRoute allowedRoles={["paciente"]}><HealthTimeline /></ProtectedRoute>} />
