@@ -25,6 +25,8 @@ interface TriageResult {
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-triage`;
 
+const INITIAL_GREETING = "Olá! Sou o assistente de triagem médica do Global Diagnostic. Vou fazer algumas perguntas sobre seus sintomas. Pode me dizer o que está sentindo?";
+
 const AITriage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -33,25 +35,60 @@ const AITriage = () => {
   const [triageResult, setTriageResult] = useState<TriageResult | null>(null);
   const [showEmergency, setShowEmergency] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 1,
-      role: "assistant",
-      text: "Olá! Sou o assistente de triagem médica do Global Diagnostic. Vou fazer algumas perguntas sobre seus sintomas. Pode me dizer o que está sentindo?",
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
+
+  // Load chat history from database
+  useEffect(() => {
+    if (!user) return;
+    const loadHistory = async () => {
+      const { data } = await supabase
+        .from("ai_triage_messages" as any)
+        .select("*")
+        .eq("patient_id", user.id)
+        .order("created_at", { ascending: true });
+
+      if (data && data.length > 0) {
+        setMessages(data.map((m: any, i: number) => ({
+          id: i,
+          role: m.role as "assistant" | "user",
+          text: m.content,
+        })));
+      } else {
+        // Show initial greeting and save it
+        setMessages([{ id: 1, role: "assistant", text: INITIAL_GREETING }]);
+        await supabase.from("ai_triage_messages" as any).insert({
+          patient_id: user.id,
+          role: "assistant",
+          content: INITIAL_GREETING,
+        });
+      }
+      setLoadingHistory(false);
+    };
+    loadHistory();
+  }, [user]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Web Speech API
+  // Save a message to the database
+  const persistMessage = async (role: string, content: string) => {
+    if (!user) return;
+    await supabase.from("ai_triage_messages" as any).insert({
+      patient_id: user.id,
+      role,
+      content,
+    });
+  };
+
+  // Web Speech API - voice input
   const toggleRecording = () => {
     if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
-      toast.error("Reconhecimento de voz não suportado neste navegador");
+      toast.error("Reconhecimento de voz não suportado neste navegador. Use Chrome ou Edge.");
       return;
     }
 
@@ -64,32 +101,64 @@ const AITriage = () => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     const recognition = new SpeechRecognition();
     recognition.lang = "pt-BR";
-    recognition.continuous = false;
-    recognition.interimResults = false;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    let finalTranscript = "";
 
     recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript + " ";
+        } else {
+          interim += event.results[i][0].transcript;
+        }
+      }
+      setInputText(finalTranscript + interim);
+    };
+
+    recognition.onerror = (event: any) => {
+      console.error("Speech recognition error:", event.error);
+      if (event.error === "not-allowed") {
+        toast.error("Permissão de microfone negada. Habilite nas configurações do navegador.");
+      } else {
+        toast.error("Erro no reconhecimento de voz. Tente novamente.");
+      }
       setIsRecording(false);
-      // Auto-send the voice message
-      if (transcript.trim()) {
-        sendMessage(transcript);
+    };
+
+    recognition.onend = () => {
+      setIsRecording(false);
+      // Auto-send if we have a transcript
+      if (finalTranscript.trim()) {
+        sendMessage(finalTranscript.trim());
+        setInputText("");
       }
     };
-    recognition.onerror = () => setIsRecording(false);
-    recognition.onend = () => setIsRecording(false);
 
     recognitionRef.current = recognition;
     recognition.start();
     setIsRecording(true);
+    toast.info("🎤 Fale agora... Clique novamente para parar.");
+  };
+
+  const stopAndSendVoice = () => {
+    if (isRecording && recognitionRef.current) {
+      recognitionRef.current.stop();
+    }
   };
 
   const sendMessage = async (text: string) => {
     if (!text.trim() || isStreaming) return;
-    const userMsg: Message = { id: Date.now(), role: "user", text };
+    const userMsg: Message = { id: Date.now(), role: "user", text: text.trim() };
     const updatedMessages = [...messages, userMsg];
     setMessages(updatedMessages);
     setInputText("");
     setIsStreaming(true);
+
+    // Persist user message
+    await persistMessage("user", text.trim());
 
     try {
       const apiMessages = updatedMessages.map((m) => ({
@@ -113,56 +182,54 @@ const AITriage = () => {
         return;
       }
 
-      // Stream response
       const reader = resp.body!.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
       let assistantText = "";
 
-      const processStream = async () => {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
 
-          let newlineIndex: number;
-          while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
-            let line = buffer.slice(0, newlineIndex);
-            buffer = buffer.slice(newlineIndex + 1);
-            if (line.endsWith("\r")) line = line.slice(0, -1);
-            if (line.startsWith(":") || line.trim() === "") continue;
-            if (!line.startsWith("data: ")) continue;
+        let newlineIndex: number;
+        while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
+          let line = buffer.slice(0, newlineIndex);
+          buffer = buffer.slice(newlineIndex + 1);
+          if (line.endsWith("\r")) line = line.slice(0, -1);
+          if (line.startsWith(":") || line.trim() === "") continue;
+          if (!line.startsWith("data: ")) continue;
 
-            const jsonStr = line.slice(6).trim();
-            if (jsonStr === "[DONE]") break;
+          const jsonStr = line.slice(6).trim();
+          if (jsonStr === "[DONE]") break;
 
-            try {
-              const parsed = JSON.parse(jsonStr);
-              const content = parsed.choices?.[0]?.delta?.content;
-              if (content) {
-                assistantText += content;
-                setMessages((prev) => {
-                  const last = prev[prev.length - 1];
-                  if (last?.role === "assistant" && last.id === -1) {
-                    return prev.map((m, i) => (i === prev.length - 1 ? { ...m, text: assistantText } : m));
-                  }
-                  return [...prev, { id: -1, role: "assistant", text: assistantText }];
-                });
-              }
-            } catch {
-              buffer = line + "\n" + buffer;
-              break;
+          try {
+            const parsed = JSON.parse(jsonStr);
+            const content = parsed.choices?.[0]?.delta?.content;
+            if (content) {
+              assistantText += content;
+              setMessages((prev) => {
+                const last = prev[prev.length - 1];
+                if (last?.role === "assistant" && last.id === -1) {
+                  return prev.map((m, i) => (i === prev.length - 1 ? { ...m, text: assistantText } : m));
+                }
+                return [...prev, { id: -1, role: "assistant", text: assistantText }];
+              });
             }
+          } catch {
+            buffer = line + "\n" + buffer;
+            break;
           }
         }
-      };
+      }
 
-      await processStream();
-
-      // Fix the temporary id
+      // Fix temp id and persist assistant message
       setMessages((prev) => prev.map((m) => (m.id === -1 ? { ...m, id: Date.now() } : m)));
+      if (assistantText) {
+        await persistMessage("assistant", assistantText);
+      }
 
-      // Check for triage result in the response
+      // Check for triage result
       const triageMatch = assistantText.match(/<TRIAGE_RESULT>([\s\S]*?)<\/TRIAGE_RESULT>/);
       if (triageMatch) {
         try {
@@ -170,7 +237,6 @@ const AITriage = () => {
           setTriageResult(result);
           if (result.is_emergency) setShowEmergency(true);
 
-          // Save to database
           if (user) {
             await supabase.from("triage_sessions").insert({
               patient_id: user.id,
@@ -232,24 +298,30 @@ const AITriage = () => {
 
       {/* Messages */}
       <div className="flex-1 px-4 py-4 space-y-3">
-        {messages.map((msg) => (
-          <motion.div
-            key={msg.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-          >
-            <div className={`max-w-[80%] rounded-2xl px-4 py-3 ${
-              msg.role === "user"
-                ? "gradient-primary text-primary-foreground rounded-br-md"
-                : "bg-card border border-border text-foreground rounded-bl-md shadow-card"
-            }`}>
-              <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                {msg.text.replace(/<TRIAGE_RESULT>[\s\S]*?<\/TRIAGE_RESULT>/, "").trim()}
-              </p>
-            </div>
-          </motion.div>
-        ))}
+        {loadingHistory ? (
+          <div className="flex justify-center py-8">
+            <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : (
+          messages.map((msg) => (
+            <motion.div
+              key={msg.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+            >
+              <div className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+                msg.role === "user"
+                  ? "gradient-primary text-primary-foreground rounded-br-md"
+                  : "bg-card border border-border text-foreground rounded-bl-md shadow-card"
+              }`}>
+                <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                  {msg.text.replace(/<TRIAGE_RESULT>[\s\S]*?<\/TRIAGE_RESULT>/, "").trim()}
+                </p>
+              </div>
+            </motion.div>
+          ))
+        )}
 
         {isRecording && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex justify-start">
@@ -312,7 +384,7 @@ const AITriage = () => {
         <div className="flex items-center gap-2">
           <motion.button
             whileTap={{ scale: 0.9 }}
-            onClick={toggleRecording}
+            onClick={isRecording ? stopAndSendVoice : toggleRecording}
             className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 transition-all relative ${
               isRecording ? "gradient-primary shadow-button" : "bg-secondary text-primary"
             }`}
@@ -324,7 +396,7 @@ const AITriage = () => {
             <Input
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Digite sua mensagem..."
+              placeholder={isRecording ? "Falando..." : "Digite sua mensagem..."}
               className="h-12 rounded-xl bg-secondary border-0 pr-12"
               onKeyDown={(e) => e.key === "Enter" && sendMessage(inputText)}
               disabled={isStreaming}
@@ -332,7 +404,7 @@ const AITriage = () => {
             <motion.button
               whileTap={{ scale: 0.85 }}
               onClick={() => sendMessage(inputText)}
-              disabled={isStreaming}
+              disabled={isStreaming || !inputText.trim()}
               className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 gradient-primary rounded-lg flex items-center justify-center disabled:opacity-50"
             >
               <Send className="w-4 h-4 text-primary-foreground" />
