@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_triage_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          patient_id: string
+          role: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          patient_id: string
+          role: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          patient_id?: string
+          role?: string
+        }
+        Relationships: []
+      }
       appointments: {
         Row: {
           appointment_date: string
