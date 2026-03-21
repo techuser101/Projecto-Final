@@ -62,14 +62,17 @@ const DoctorRegister = () => {
       return;
     }
 
-    // Update role to medico after signup
-    const { data: authData } = await supabase.auth.getSession();
-    if (authData.session?.user) {
-      await supabase
-        .from("user_roles")
-        .update({ role: "medico" as any })
-        .eq("user_id", authData.session.user.id);
-    }
+    // Try to update role - the trigger creates a default 'paciente' role
+    // We need to wait a moment for the trigger to fire, then update
+    setTimeout(async () => {
+      const { data: authData } = await supabase.auth.getSession();
+      if (authData.session?.user) {
+        await supabase
+          .from("user_roles")
+          .update({ role: "medico" as any })
+          .eq("user_id", authData.session.user.id);
+      }
+    }, 1000);
 
     setIsLoading(false);
     toast.success("Conta médica criada! Verifique seu email para confirmar.");

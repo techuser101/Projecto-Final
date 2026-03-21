@@ -116,10 +116,6 @@ const IndividualRegister = () => {
         </form>
 
         <p className="text-center text-sm text-muted-foreground mt-6">
-          É médico?{" "}
-          <button onClick={() => navigate("/registro/medico")} className="text-primary font-semibold">Criar conta médica</button>
-        </p>
-        <p className="text-center text-sm text-muted-foreground mt-2">
           Já tem conta?{" "}
           <button onClick={() => navigate("/")} className="text-primary font-semibold">Fazer Login</button>
         </p>
