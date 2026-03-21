@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Calendar, Users, FileText, MessageCircle, Clock,
-  ChevronRight, Activity
+  Calendar, Users, FileText, Clock,
+  ChevronRight, Activity, Stethoscope, TrendingUp
 } from "lucide-react";
 import { motion } from "framer-motion";
 import MobileLayout from "@/components/MobileLayout";
@@ -14,9 +14,6 @@ const urgencyColors: Record<string, string> = {
   alto: "text-emergency bg-emergency/10",
   moderado: "text-warning bg-warning/10",
   baixo: "text-success bg-success/10",
-  Alto: "text-emergency bg-emergency/10",
-  Moderado: "text-warning bg-warning/10",
-  Baixo: "text-success bg-success/10",
 };
 
 const DoctorDashboard = () => {
@@ -29,7 +26,6 @@ const DoctorDashboard = () => {
   useEffect(() => {
     if (!user) return;
 
-    // Load doctor's appointments
     supabase
       .from("appointments")
       .select("*")
@@ -39,7 +35,6 @@ const DoctorDashboard = () => {
       .limit(5)
       .then(({ data }) => { if (data) setAppointments(data); });
 
-    // Load triage reports (doctors can view all)
     supabase
       .from("triage_sessions")
       .select("*")
@@ -48,7 +43,6 @@ const DoctorDashboard = () => {
       .limit(5)
       .then(({ data }) => { if (data) setTriageReports(data); });
 
-    // Count unique patients
     supabase
       .from("appointments")
       .select("patient_id")
@@ -64,52 +58,99 @@ const DoctorDashboard = () => {
   const doctorName = profile?.name || user?.user_metadata?.name || "Médico";
   const specialty = user?.user_metadata?.specialty || "Clínica Geral";
 
+  const getGreeting = () => {
+    const h = new Date().getHours();
+    if (h < 12) return "Bom dia";
+    if (h < 18) return "Boa tarde";
+    return "Boa noite";
+  };
+
   return (
     <MobileLayout role="medico">
-      {/* Header */}
-      <div className="gradient-hero px-5 pt-6 pb-6">
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-3">
-            <ProfilePictureUpload currentUrl={profile?.avatar_url} size="sm" />
-            <div>
-              <p className="text-sm text-muted-foreground">Bom dia,</p>
-              <h1 className="text-xl font-bold text-foreground">Dr. {doctorName}</h1>
-              <p className="text-xs text-primary font-semibold">Global Diagnostic • {specialty}</p>
+      {/* Hero Header */}
+      <div className="relative overflow-hidden">
+        <div className="gradient-hero px-5 pt-6 pb-8">
+          <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-primary/5 blur-3xl" />
+          
+          <div className="flex items-center justify-between mb-6 relative z-10">
+            <div className="flex items-center gap-3">
+              <ProfilePictureUpload currentUrl={profile?.avatar_url} size="sm" />
+              <div>
+                <p className="text-sm text-muted-foreground font-medium">{getGreeting()},</p>
+                <h1 className="text-xl font-extrabold text-foreground tracking-tight">Dr. {doctorName}</h1>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <Stethoscope className="w-3 h-3 text-primary" />
+                  <p className="text-[11px] text-primary font-bold tracking-wide">{specialty}</p>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: "Pacientes", value: String(patientCount), icon: Users },
-            { label: "Consultas Hoje", value: String(appointments.length), icon: Calendar },
-            { label: "Triagens", value: String(triageReports.length), icon: Activity },
-          ].map((stat, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.08 }}
-              className="bg-card rounded-xl p-3 shadow-card border border-border text-center"
-            >
-              <stat.icon className="w-4 h-4 text-primary mx-auto mb-1" />
-              <p className="text-lg font-bold text-foreground">{stat.value}</p>
-              <p className="text-[10px] text-muted-foreground">{stat.label}</p>
-            </motion.div>
-          ))}
+          {/* Stats */}
+          <div className="grid grid-cols-3 gap-3 relative z-10">
+            {[
+              { label: "Pacientes", value: String(patientCount), icon: Users, color: "text-primary" },
+              { label: "Consultas", value: String(appointments.length), icon: Calendar, color: "text-info" },
+              { label: "Triagens", value: String(triageReports.length), icon: Activity, color: "text-success" },
+            ].map((stat, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.08 }}
+                className="bg-card rounded-2xl p-3.5 shadow-card border border-border text-center"
+              >
+                <stat.icon className={`w-4 h-4 mx-auto mb-1.5 ${stat.color}`} />
+                <p className={`text-lg font-extrabold ${stat.color}`}>{stat.value}</p>
+                <p className="text-[10px] text-muted-foreground font-semibold">{stat.label}</p>
+              </motion.div>
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="px-5 space-y-4 -mt-1">
-        {/* Today's Appointments */}
+        {/* Quick Actions */}
+        <div className="grid grid-cols-2 gap-3">
+          <motion.button
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={() => navigate("/medico/agenda")}
+            className="bg-card rounded-2xl p-4 shadow-card border border-border flex items-center gap-3 hover:shadow-elevated hover:border-primary/20 transition-all"
+          >
+            <div className="w-10 h-10 gradient-primary rounded-xl flex items-center justify-center shadow-button">
+              <Calendar className="w-5 h-5 text-primary-foreground" />
+            </div>
+            <div className="text-left">
+              <p className="text-sm font-bold text-foreground">Agenda</p>
+              <p className="text-[10px] text-muted-foreground">Ver consultas</p>
+            </div>
+          </motion.button>
+          <motion.button
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={() => navigate("/medico/pacientes")}
+            className="bg-card rounded-2xl p-4 shadow-card border border-border flex items-center gap-3 hover:shadow-elevated hover:border-primary/20 transition-all"
+          >
+            <div className="w-10 h-10 bg-info/10 rounded-xl flex items-center justify-center">
+              <Users className="w-5 h-5 text-info" />
+            </div>
+            <div className="text-left">
+              <p className="text-sm font-bold text-foreground">Pacientes</p>
+              <p className="text-[10px] text-muted-foreground">Ver histórico</p>
+            </div>
+          </motion.button>
+        </div>
+
+        {/* Appointments */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-foreground">Agenda</h3>
-            <button onClick={() => navigate("/medico/agenda")} className="text-xs text-primary font-semibold">Ver todas</button>
+            <h3 className="font-extrabold text-foreground tracking-tight">Próximas Consultas</h3>
+            <button onClick={() => navigate("/medico/agenda")} className="text-xs text-primary font-bold hover:underline">Ver todas</button>
           </div>
           {appointments.length === 0 ? (
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-card text-center">
+            <div className="bg-card rounded-2xl p-5 border border-border shadow-card text-center">
+              <Calendar className="w-10 h-10 text-muted-foreground/30 mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">Nenhuma consulta agendada</p>
             </div>
           ) : (
@@ -120,14 +161,14 @@ const DoctorDashboard = () => {
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.2 + i * 0.08 }}
-                  className="bg-card rounded-2xl p-4 border border-border shadow-card"
+                  className="bg-card rounded-2xl p-4 border border-border shadow-card hover:shadow-elevated transition-shadow"
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div>
                       <p className="text-sm font-bold text-foreground">{appt.specialty}</p>
                       <p className="text-xs text-muted-foreground">{appt.notes || appt.type}</p>
                     </div>
-                    <span className="text-xs bg-secondary text-secondary-foreground px-2 py-0.5 rounded-full">{appt.type}</span>
+                    <span className="text-[10px] font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-full">{appt.type}</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-muted-foreground">
                     <Clock className="w-3.5 h-3.5" />
@@ -144,9 +185,10 @@ const DoctorDashboard = () => {
 
         {/* Triage Reports */}
         <div>
-          <h3 className="font-bold text-foreground mb-3">Triagens Recentes</h3>
+          <h3 className="font-extrabold text-foreground mb-3 tracking-tight">Triagens Recentes</h3>
           {triageReports.length === 0 ? (
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-card text-center">
+            <div className="bg-card rounded-2xl p-5 border border-border shadow-card text-center">
+              <Activity className="w-10 h-10 text-muted-foreground/30 mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">Nenhuma triagem disponível</p>
             </div>
           ) : (
@@ -157,15 +199,15 @@ const DoctorDashboard = () => {
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.4 + i * 0.08 }}
-                  className="bg-card rounded-2xl p-4 border border-border shadow-card flex items-center gap-3"
+                  className="bg-card rounded-2xl p-4 border border-border shadow-card flex items-center gap-3 hover:shadow-elevated transition-shadow"
                 >
                   <div className="w-10 h-10 bg-secondary rounded-xl flex items-center justify-center">
                     <FileText className="w-5 h-5 text-primary" />
                   </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-bold text-foreground">{report.symptoms || "Sem sintomas"}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-foreground truncate">{report.symptoms || "Sem sintomas"}</p>
                     <div className="flex items-center gap-2 mt-1">
-                      <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full ${urgencyColors[report.urgency_level] || "text-muted-foreground bg-secondary"}`}>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${urgencyColors[report.urgency_level?.toLowerCase()] || "text-muted-foreground bg-secondary"}`}>
                         {report.urgency_level || "—"}
                       </span>
                       <span className="text-xs text-muted-foreground">
@@ -173,15 +215,14 @@ const DoctorDashboard = () => {
                       </span>
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                  <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                 </motion.div>
               ))}
             </div>
           )}
         </div>
       </div>
-
-      <div className="h-4" />
+      <div className="h-6" />
     </MobileLayout>
   );
 };

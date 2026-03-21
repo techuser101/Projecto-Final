@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Mic, MicOff, Video, VideoOff, Phone, Monitor, MessageCircle } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Button } from "@/components/ui/button";
+import { motion } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
@@ -13,8 +12,6 @@ const VideoCall = () => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const { profile } = useAuth();
 
-  const [isMuted, setIsMuted] = useState(false);
-  const [isVideoOff, setIsVideoOff] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
 
@@ -24,8 +21,7 @@ const VideoCall = () => {
       navigate(-1);
       return;
     }
-    // Daily.co prebuilt UI loads in iframe
-    const timer = setTimeout(() => setIsConnected(true), 2000);
+    const timer = setTimeout(() => setIsConnected(true), 3000);
     return () => clearTimeout(timer);
   }, [roomUrl]);
 
@@ -49,89 +45,77 @@ const VideoCall = () => {
   if (!roomUrl) return null;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col max-w-lg mx-auto">
+    <div className="min-h-screen bg-foreground/95 flex flex-col">
       {/* Header */}
-      <div className="sticky top-0 z-30 bg-card/95 backdrop-blur-lg border-b border-border px-4 py-3 flex items-center gap-3">
-        <button onClick={() => navigate(-1)} className="p-1.5">
-          <ArrowLeft className="w-5 h-5 text-foreground" />
+      <motion.div
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="sticky top-0 z-30 px-4 py-3 flex items-center gap-3"
+      >
+        <button onClick={() => navigate(-1)} className="p-2 rounded-xl glass">
+          <ArrowLeft className="w-5 h-5 text-primary-foreground" />
         </button>
         <div className="flex-1">
-          <h1 className="text-base font-bold text-foreground">Teleconsulta</h1>
-          <p className="text-xs text-muted-foreground">
+          <h1 className="text-base font-extrabold text-primary-foreground tracking-tight">Teleconsulta</h1>
+          <p className="text-xs">
             {isConnected ? (
-              <span className="text-success">● Conectado • {formatDuration(callDuration)}</span>
+              <span className="text-success font-semibold">● Conectado • {formatDuration(callDuration)}</span>
             ) : (
-              "Conectando..."
+              <span className="text-primary-foreground/60">Conectando...</span>
             )}
           </p>
         </div>
-      </div>
+        <div className="glass rounded-xl px-3 py-1.5">
+          <p className="text-[10px] font-bold text-primary-foreground/80">GLOBAL DIAGNOSTIC</p>
+        </div>
+      </motion.div>
 
-      {/* Video Area */}
-      <div className="flex-1 relative bg-foreground/5">
+      {/* Video Area - Full screen Daily.co iframe */}
+      <div className="flex-1 relative mx-2 mb-2 rounded-2xl overflow-hidden">
         <iframe
           ref={iframeRef}
           src={roomUrl}
           allow="camera; microphone; fullscreen; display-capture"
-          className="w-full h-full min-h-[60vh] border-0"
+          className="w-full h-full min-h-[65vh] border-0 rounded-2xl"
         />
 
         {!isConnected && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="absolute inset-0 flex items-center justify-center bg-foreground/90 rounded-2xl"
+          >
             <div className="text-center">
-              <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-              <p className="text-sm text-muted-foreground">Conectando à sala...</p>
+              <div className="w-16 h-16 gradient-primary rounded-full flex items-center justify-center mx-auto mb-4 shadow-glow animate-pulse">
+                <Video className="w-7 h-7 text-primary-foreground" />
+              </div>
+              <p className="text-sm font-bold text-primary-foreground">Conectando à sala...</p>
+              <p className="text-xs text-primary-foreground/50 mt-1">Aguarde um momento</p>
             </div>
-          </div>
+          </motion.div>
         )}
       </div>
 
       {/* Controls */}
-      <div className="bg-card border-t border-border px-4 py-4">
-        <div className="flex items-center justify-center gap-4">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.3 }}
+        className="px-6 py-5"
+      >
+        <div className="flex items-center justify-center gap-5">
           <motion.button
-            whileTap={{ scale: 0.9 }}
-            onClick={() => setIsMuted(!isMuted)}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${
-              isMuted ? "bg-destructive text-destructive-foreground" : "bg-secondary text-foreground"
-            }`}
-          >
-            {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-          </motion.button>
-
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            onClick={() => setIsVideoOff(!isVideoOff)}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${
-              isVideoOff ? "bg-destructive text-destructive-foreground" : "bg-secondary text-foreground"
-            }`}
-          >
-            {isVideoOff ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}
-          </motion.button>
-
-          <motion.button
-            whileTap={{ scale: 0.9 }}
+            whileTap={{ scale: 0.85 }}
             onClick={endCall}
-            className="w-14 h-14 rounded-full bg-emergency text-emergency-foreground flex items-center justify-center shadow-button"
+            className="w-16 h-16 rounded-full bg-emergency text-emergency-foreground flex items-center justify-center shadow-elevated"
           >
-            <Phone className="w-6 h-6 rotate-[135deg]" />
-          </motion.button>
-
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            className="w-12 h-12 rounded-full bg-secondary text-foreground flex items-center justify-center"
-          >
-            <Monitor className="w-5 h-5" />
-          </motion.button>
-
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            className="w-12 h-12 rounded-full bg-secondary text-foreground flex items-center justify-center"
-          >
-            <MessageCircle className="w-5 h-5" />
+            <Phone className="w-7 h-7 rotate-[135deg]" />
           </motion.button>
         </div>
-      </div>
+        <p className="text-center text-[10px] text-primary-foreground/40 mt-3">
+          Os controles de áudio e vídeo estão dentro da sala
+        </p>
+      </motion.div>
     </div>
   );
 };
