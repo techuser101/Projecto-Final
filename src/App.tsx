@@ -14,6 +14,8 @@ import AITriage from "./pages/patient/AITriage";
 import HealthTimeline from "./pages/patient/HealthTimeline";
 import PatientAppointments from "./pages/patient/PatientAppointments";
 import DoctorDashboard from "./pages/doctor/DoctorDashboard";
+import DoctorSchedule from "./pages/doctor/DoctorSchedule";
+import DoctorPatients from "./pages/doctor/DoctorPatients";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import Messages from "./pages/Messages";
 import VideoCall from "./pages/VideoCall";
@@ -38,8 +40,8 @@ const App = () => (
             <Route path="/paciente/historico" element={<ProtectedRoute allowedRoles={["paciente"]}><HealthTimeline /></ProtectedRoute>} />
             <Route path="/paciente/consultas" element={<ProtectedRoute allowedRoles={["paciente"]}><PatientAppointments /></ProtectedRoute>} />
             <Route path="/medico" element={<ProtectedRoute allowedRoles={["medico"]}><DoctorDashboard /></ProtectedRoute>} />
-            <Route path="/medico/agenda" element={<ProtectedRoute allowedRoles={["medico"]}><PatientAppointments /></ProtectedRoute>} />
-            <Route path="/medico/pacientes" element={<ProtectedRoute allowedRoles={["medico"]}><HealthTimeline /></ProtectedRoute>} />
+            <Route path="/medico/agenda" element={<ProtectedRoute allowedRoles={["medico"]}><DoctorSchedule /></ProtectedRoute>} />
+            <Route path="/medico/pacientes" element={<ProtectedRoute allowedRoles={["medico"]}><DoctorPatients /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
             <Route path="/mensagens" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
             <Route path="/videochamada" element={<ProtectedRoute><VideoCall /></ProtectedRoute>} />
