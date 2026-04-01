@@ -14,7 +14,7 @@ interface MobileLayoutProps {
 const MobileLayout = ({ children, role, title, hideNav }: MobileLayoutProps) => {
   if (hideNav) {
     return (
-      <div className="min-h-screen bg-background flex flex-col max-w-lg mx-auto">
+      <div className="min-h-screen bg-background flex flex-col">
         {children}
       </div>
     );
@@ -25,9 +25,9 @@ const MobileLayout = ({ children, role, title, hideNav }: MobileLayoutProps) => 
       <div className="min-h-screen flex w-full">
         <AppSidebar role={role} />
         <SidebarInset>
-          <header className="sticky top-0 z-30 bg-card/95 backdrop-blur-lg border-b border-border px-4 py-3 flex items-center gap-3">
+          <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border px-4 py-3 flex items-center gap-3">
             <SidebarTrigger />
-            {title && <h1 className="text-base font-bold text-foreground">{title}</h1>}
+            {title && <h1 className="text-sm font-display font-bold text-foreground">{title}</h1>}
           </header>
           <main className="flex-1">
             {children}

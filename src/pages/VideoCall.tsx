@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Mic, MicOff, Video, VideoOff, Phone, Monitor, MessageCircle } from "lucide-react";
+import { Phone, Video, ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -45,77 +45,63 @@ const VideoCall = () => {
   if (!roomUrl) return null;
 
   return (
-    <div className="min-h-screen bg-foreground/95 flex flex-col">
+    <div className="min-h-screen bg-foreground flex flex-col">
       {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="sticky top-0 z-30 px-4 py-3 flex items-center gap-3"
-      >
-        <button onClick={() => navigate(-1)} className="p-2 rounded-xl glass">
-          <ArrowLeft className="w-5 h-5 text-primary-foreground" />
+      <div className="px-4 py-3 flex items-center gap-3 relative z-10">
+        <button onClick={() => navigate(-1)} className="p-2 rounded-lg bg-white/10 hover:bg-white/15 transition-colors">
+          <ArrowLeft className="w-4 h-4 text-white" />
         </button>
         <div className="flex-1">
-          <h1 className="text-base font-extrabold text-primary-foreground tracking-tight">Teleconsulta</h1>
+          <h1 className="text-sm font-display font-bold text-white">Teleconsulta</h1>
           <p className="text-xs">
             {isConnected ? (
-              <span className="text-success font-semibold">● Conectado • {formatDuration(callDuration)}</span>
+              <span className="text-success font-medium">● Conectado • {formatDuration(callDuration)}</span>
             ) : (
-              <span className="text-primary-foreground/60">Conectando...</span>
+              <span className="text-white/50">Conectando...</span>
             )}
           </p>
         </div>
-        <div className="glass rounded-xl px-3 py-1.5">
-          <p className="text-[10px] font-bold text-primary-foreground/80">GLOBAL DIAGNOSTIC</p>
+        <div className="bg-white/10 rounded-lg px-2.5 py-1">
+          <p className="text-[9px] font-semibold text-white/60 tracking-wide">GLOBAL DIAGNOSTIC</p>
         </div>
-      </motion.div>
+      </div>
 
-      {/* Video Area - Full screen Daily.co iframe */}
-      <div className="flex-1 relative mx-2 mb-2 rounded-2xl overflow-hidden">
+      {/* Video iframe */}
+      <div className="flex-1 relative mx-3 mb-3 rounded-xl overflow-hidden">
         <iframe
           ref={iframeRef}
           src={roomUrl}
           allow="camera; microphone; fullscreen; display-capture"
-          className="w-full h-full min-h-[65vh] border-0 rounded-2xl"
+          className="w-full h-full min-h-[65vh] border-0 rounded-xl"
         />
-
         {!isConnected && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="absolute inset-0 flex items-center justify-center bg-foreground/90 rounded-2xl"
-          >
+          <div className="absolute inset-0 flex items-center justify-center bg-foreground/90 rounded-xl">
             <div className="text-center">
-              <div className="w-16 h-16 gradient-primary rounded-full flex items-center justify-center mx-auto mb-4 shadow-glow animate-pulse">
-                <Video className="w-7 h-7 text-primary-foreground" />
+              <div className="w-14 h-14 gradient-primary rounded-full flex items-center justify-center mx-auto mb-3 animate-pulse">
+                <Video className="w-6 h-6 text-primary-foreground" />
               </div>
-              <p className="text-sm font-bold text-primary-foreground">Conectando à sala...</p>
-              <p className="text-xs text-primary-foreground/50 mt-1">Aguarde um momento</p>
+              <p className="text-sm font-semibold text-white">Conectando à sala...</p>
+              <p className="text-xs text-white/40 mt-1">Aguarde um momento</p>
             </div>
-          </motion.div>
+          </div>
         )}
       </div>
 
-      {/* Controls */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-        className="px-6 py-5"
-      >
-        <div className="flex items-center justify-center gap-5">
+      {/* End Call */}
+      <div className="px-6 py-5">
+        <div className="flex items-center justify-center">
           <motion.button
-            whileTap={{ scale: 0.85 }}
+            whileTap={{ scale: 0.9 }}
             onClick={endCall}
-            className="w-16 h-16 rounded-full bg-emergency text-emergency-foreground flex items-center justify-center shadow-elevated"
+            className="w-14 h-14 rounded-full bg-emergency text-emergency-foreground flex items-center justify-center shadow-elevated"
           >
-            <Phone className="w-7 h-7 rotate-[135deg]" />
+            <Phone className="w-6 h-6 rotate-[135deg]" />
           </motion.button>
         </div>
-        <p className="text-center text-[10px] text-primary-foreground/40 mt-3">
+        <p className="text-center text-[10px] text-white/30 mt-2">
           Os controles de áudio e vídeo estão dentro da sala
         </p>
-      </motion.div>
+      </div>
     </div>
   );
 };
