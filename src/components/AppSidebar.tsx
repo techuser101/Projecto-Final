@@ -9,7 +9,6 @@ import {
   SidebarMenuButton, SidebarHeader, SidebarFooter, useSidebar,
 } from "@/components/ui/sidebar";
 import { useAuth } from "@/contexts/AuthContext";
-import { motion } from "framer-motion";
 import appLogo from "@/assets/app-logo.png";
 
 const navItems = {
@@ -54,19 +53,19 @@ const AppSidebar = ({ role }: AppSidebarProps) => {
     navigate("/");
   };
 
-  const roleLabel = role === "paciente" ? "Paciente" : role === "medico" ? "Médico" : "Administrador";
+  const roleLabel = role === "paciente" ? "Paciente" : role === "medico" ? "Médico" : "Admin";
 
   return (
     <Sidebar collapsible="icon" className="border-r-0">
-      <SidebarHeader className="p-4 pb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 gradient-primary rounded-xl flex items-center justify-center shadow-button flex-shrink-0">
-            <img src={appLogo} alt="Logo" className="w-6 h-6" />
+      <SidebarHeader className="p-4 pb-5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 gradient-primary rounded-lg flex items-center justify-center flex-shrink-0">
+            <img src={appLogo} alt="Logo" className="w-5 h-5" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="text-sm font-extrabold text-sidebar-foreground truncate tracking-tight">Global Diagnostic</p>
-              <p className="text-[10px] text-sidebar-foreground/50 font-medium">Saúde Inteligente</p>
+              <p className="text-sm font-display font-bold text-sidebar-foreground truncate">Global Diagnostic</p>
+              <p className="text-[10px] text-sidebar-foreground/40 font-medium">Saúde Inteligente</p>
             </div>
           )}
         </div>
@@ -74,7 +73,7 @@ const AppSidebar = ({ role }: AppSidebarProps) => {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel className="text-sidebar-foreground/40 uppercase text-[10px] tracking-widest font-bold">
+          <SidebarGroupLabel className="text-sidebar-foreground/30 uppercase text-[10px] tracking-widest font-semibold">
             {roleLabel}
           </SidebarGroupLabel>
           <SidebarGroupContent>
@@ -87,15 +86,15 @@ const AppSidebar = ({ role }: AppSidebarProps) => {
                       isActive={isActive}
                       tooltip={item.label}
                       onClick={() => navigate(item.path)}
-                      className={`cursor-pointer transition-all duration-200 rounded-xl mx-1 ${
-                        isActive ? "bg-sidebar-primary/15 text-sidebar-primary font-bold" : "hover:bg-sidebar-accent"
+                      className={`cursor-pointer transition-all duration-150 rounded-lg mx-1 ${
+                        isActive 
+                          ? "bg-sidebar-primary/15 text-sidebar-primary font-semibold" 
+                          : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
                       }`}
                     >
                       <item.icon className={`h-4 w-4 ${isActive ? "text-sidebar-primary" : ""}`} />
-                      <span>{item.label}</span>
-                      {isActive && (
-                        <div className="ml-auto w-1.5 h-1.5 rounded-full bg-sidebar-primary" />
-                      )}
+                      <span className="text-sm">{item.label}</span>
+                      {isActive && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-sidebar-primary" />}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );
@@ -106,29 +105,28 @@ const AppSidebar = ({ role }: AppSidebarProps) => {
       </SidebarContent>
 
       <SidebarFooter className="p-3">
-        <div className={`flex items-center gap-3 p-2 rounded-xl ${!collapsed ? "bg-sidebar-accent/50" : ""}`}>
-          <div className="w-9 h-9 rounded-full bg-sidebar-primary/20 flex items-center justify-center flex-shrink-0 overflow-hidden ring-2 ring-sidebar-primary/30">
+        <div className={`flex items-center gap-2.5 p-2 rounded-lg ${!collapsed ? "bg-sidebar-accent/40" : ""}`}>
+          <div className="w-8 h-8 rounded-full bg-sidebar-primary/15 flex items-center justify-center flex-shrink-0 overflow-hidden ring-2 ring-sidebar-primary/20">
             {avatarUrl ? (
               <img src={avatarUrl} alt={userName} className="w-full h-full object-cover" />
             ) : (
-              <User className="w-4 h-4 text-sidebar-primary" />
+              <User className="w-3.5 h-3.5 text-sidebar-primary" />
             )}
           </div>
           {!collapsed && (
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-sidebar-foreground truncate">{userName}</p>
-              <p className="text-[10px] text-sidebar-foreground/50 capitalize font-medium">{roleLabel}</p>
+              <p className="text-xs font-semibold text-sidebar-foreground truncate">{userName}</p>
+              <p className="text-[10px] text-sidebar-foreground/40 capitalize">{roleLabel}</p>
             </div>
           )}
           {!collapsed && (
-            <motion.button
-              whileTap={{ scale: 0.9 }}
+            <button
               onClick={handleLogout}
-              className="p-1.5 rounded-lg hover:bg-sidebar-accent transition-colors"
+              className="p-1.5 rounded-md hover:bg-sidebar-accent transition-colors"
               title="Sair"
             >
-              <LogOut className="w-4 h-4 text-sidebar-foreground/50" />
-            </motion.button>
+              <LogOut className="w-3.5 h-3.5 text-sidebar-foreground/40 hover:text-sidebar-foreground/70" />
+            </button>
           )}
         </div>
       </SidebarFooter>
