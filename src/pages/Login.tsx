@@ -1,180 +1,278 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Mail, Lock, Users, User, Stethoscope, ArrowRight } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeSlash,
+  Heartbeat,
+  ShieldCheck,
+  SpinnerGap,
+  Stethoscope,
+  User,
+  UsersThree,
+} from "@phosphor-icons/react";
+import { toast } from "sonner";
+
+import AuthShell from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { motion } from "framer-motion";
+import { clinicIdentity, clinicServiceReferences } from "@/content/clinic";
 import { useAuth } from "@/contexts/AuthContext";
-import { toast } from "sonner";
-import appLogo from "@/assets/app-logo.png";
-import heroImage from "@/assets/hero-doctor.jpg";
+import { useLuxuryMotion } from "@/hooks/useLuxuryMotion";
+import backgroundImage from "@/assets/estrutura-clinica.jpg";
+
+type Role = "paciente" | "medico";
+
+const roleContent = {
+  paciente: {
+    title: "Paciente",
+    helper: "Consultas, triagem assistida, exames e seguimento clínico num só portal.",
+    email: "demopaciente@gmail.com",
+    password: "demopaciente",
+  },
+  medico: {
+    title: "Médico",
+    helper: "Agenda, triagens, teleconsulta e comunicação clínica com leitura operacional.",
+    email: "demo.medico@gmail.com",
+    password: "demo.medico",
+  },
+} as const;
+
+const registerCards = [
+  {
+    title: "Conta individual",
+    copy: "Acesso pessoal para consultas, triagem, histórico clínico e acompanhamento.",
+    path: "/registro/individual",
+    icon: User,
+  },
+  {
+    title: "Conta familiar",
+    copy: "Entrada central para gerir o seguimento clínico do agregado familiar.",
+    path: "/registro/familia",
+    icon: UsersThree,
+  },
+  {
+    title: "Conta médica",
+    copy: "Acesso profissional para agenda clínica, teleconsulta e continuidade assistencial.",
+    path: "/registro/medico",
+    icon: Stethoscope,
+  },
+] as const;
 
 const Login = () => {
   const navigate = useNavigate();
   const { signIn, session, role: userRole, loading } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [selectedRole, setSelectedRole] = useState<Role>("paciente");
+  const [email, setEmail] = useState(roleContent.paciente.email);
+  const [password, setPassword] = useState(roleContent.paciente.password);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  useLuxuryMotion(pageRef, [selectedRole, isLoading]);
 
   useEffect(() => {
     if (!loading && session) {
       navigate(`/${userRole}`, { replace: true });
     }
-  }, [session, userRole, loading, navigate]);
+  }, [loading, navigate, session, userRole]);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    setEmail(roleContent[selectedRole].email);
+    setPassword(roleContent[selectedRole].password);
+  }, [selectedRole]);
+
+  const activeRole = useMemo(() => roleContent[selectedRole], [selectedRole]);
+
+  const handleLogin = async (event: React.FormEvent) => {
+    event.preventDefault();
+
     if (!email || !password) {
-      toast.error("Preencha todos os campos");
+      toast.error("Preencha email e senha.");
       return;
     }
+
     setIsLoading(true);
     const { error } = await signIn(email, password);
     setIsLoading(false);
+
     if (error) {
-      toast.error(error.message === "Invalid login credentials" ? "Email ou senha incorretos" : error.message);
-    } else {
-      toast.success("Login realizado com sucesso!");
+      toast.error(error.message === "Invalid login credentials" ? "Email ou senha incorretos." : error.message);
+      return;
     }
+
+    toast.success("Sessão iniciada.");
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center gap-4">
-          <img src={appLogo} alt="Logo" className="w-14 h-14 animate-float" />
-          <div className="w-6 h-6 border-3 border-primary border-t-transparent rounded-full animate-spin" />
-        </motion.div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-background">
-      {/* Left - Hero */}
-      <div className="hidden lg:flex lg:w-[52%] relative overflow-hidden">
-        <img src={heroImage} alt="Global Diagnostic" className="w-full h-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-br from-foreground/80 via-foreground/60 to-primary/20" />
+    <AuthShell
+      eyebrow="acesso clínico"
+      title={`Entrar na ${clinicIdentity.name}`}
+      subtitle="Entre no portal clínico da unidade para acompanhar consultas, triagem assistida, exames e comunicação clínica sem sair do mesmo ambiente."
+      heroTitle={
+        <>
+          Clínica Global
+          <br />
+          Diagnostic,
+          <br />
+          cuidado contínuo.
+        </>
+      }
+      heroCopy="O acesso digital da clínica reúne triagem assistida, agenda, teleconsulta e seguimento com a mesma linguagem de cuidado, conforto e experiência da unidade em Luanda."
+      imageSrc={backgroundImage}
+      imageAlt="Instalações da Clínica Global Diagnostic"
+    >
+      <div ref={pageRef} className="space-y-6">
+        <div className="surface-shell" data-animate data-hover-card>
+          <div className="surface-core p-2">
+            <div className="grid grid-cols-2 gap-2">
+              {(["paciente", "medico"] as const).map((role) => {
+                const isActive = selectedRole === role;
+                const Icon = role === "paciente" ? User : Stethoscope;
 
-        <div className="absolute inset-0 flex flex-col justify-between p-10">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg gradient-primary flex items-center justify-center">
-              <img src={appLogo} alt="Logo" className="w-6 h-6" />
+                return (
+                  <button
+                    key={role}
+                    type="button"
+                    onClick={() => setSelectedRole(role)}
+                    className={`rounded-[1.3rem] px-4 py-4 text-left transition-all duration-500 ease-luxe ${
+                      isActive
+                        ? "bg-[hsl(var(--primary-strong))] text-white shadow-[0_20px_36px_-28px_rgba(56,88,80,0.52)]"
+                        : "bg-transparent text-muted-foreground hover:bg-[hsl(var(--panel))]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`flex h-10 w-10 items-center justify-center rounded-[1rem] ${
+                          isActive ? "bg-white/12" : "bg-[hsl(var(--primary-soft))]"
+                        }`}
+                      >
+                        <Icon
+                          className={`h-5 w-5 ${isActive ? "text-white" : "text-[hsl(var(--primary-strong))]"}`}
+                          weight={isActive ? "duotone" : "regular"}
+                        />
+                      </div>
+                      <div>
+                        <p className={`text-sm font-semibold tracking-[-0.02em] ${isActive ? "text-white" : "text-foreground"}`}>
+                          {roleContent[role].title}
+                        </p>
+                        <p className={`text-xs ${isActive ? "text-white/68" : "text-muted-foreground"}`}>
+                          {role === "paciente" ? "Portal do paciente" : "Acesso médico"}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-            <span className="text-base font-display font-bold text-white">Global Diagnostic</span>
-          </div>
-
-          <div>
-            <motion.h2 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="text-4xl font-display font-extrabold text-white leading-[1.15] mb-3">
-              Cuidado médico<br />inteligente para<br />toda a família
-            </motion.h2>
-            <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }} className="text-white/60 text-base max-w-sm mb-8">
-              Tecnologia e excelência médica ao alcance de todos em Angola.
-            </motion.p>
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }} className="flex gap-6 text-white/50 text-sm">
-              <span>✦ Triagem com IA</span>
-              <span>✦ Teleconsulta</span>
-              <span>✦ Receitas digitais</span>
-            </motion.div>
           </div>
         </div>
-      </div>
 
-      {/* Right - Form */}
-      <div className="flex-1 flex items-center justify-center p-6 lg:p-16">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full max-w-[400px]"
-        >
-          {/* Mobile logo */}
-          <div className="flex items-center gap-2.5 mb-10 lg:mb-12">
-            <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center shadow-button">
-              <img src={appLogo} alt="Logo" className="w-7 h-7" />
+        <div className="surface-shell" data-animate data-hover-card>
+          <div className="surface-core px-5 py-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]">
+                <ShieldCheck className="h-5 w-5" weight="duotone" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold tracking-[-0.02em] text-foreground">Ambiente seleccionado</p>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">{activeRole.helper}</p>
+                <p className="mt-3 text-xs uppercase tracking-[0.16em] text-[hsl(var(--primary-strong))]">
+                  Acesso de demonstração: {activeRole.email}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleLogin} className="space-y-5" data-animate>
+          <div className="grid gap-4">
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary-strong))]">Email</span>
+              <Input value={email} onChange={(event) => setEmail(event.target.value)} type="email" placeholder="geral@clinicaglobaldiagnostic.co.ao" />
+            </label>
+
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary-strong))]">Senha</span>
+              <div className="relative">
+                <Input
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Insira a sua senha"
+                  className="pr-12"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((current) => !current)}
+                  className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[hsl(var(--panel))] hover:text-[hsl(var(--primary-strong))]"
+                >
+                  {showPassword ? <EyeSlash className="h-4 w-4" weight="bold" /> : <Eye className="h-4 w-4" weight="bold" />}
+                </button>
+              </div>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <label className="inline-flex items-center gap-2 text-muted-foreground">
+              <input type="checkbox" className="h-4 w-4 rounded border-[hsl(var(--border))] accent-[hsl(var(--primary))]" />
+              Manter sessão activa
+            </label>
+            <button
+              type="button"
+              className="font-medium text-[hsl(var(--primary-strong))] transition-colors hover:text-[hsl(var(--primary))]"
+            >
+              Recuperar acesso
+            </button>
+          </div>
+
+          <Button type="submit" className="w-full justify-between px-5" size="lg" data-hover-button disabled={isLoading || loading}>
+            <span>{isLoading ? "A entrar..." : `Entrar na ${clinicIdentity.shortName}`}</span>
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/18" data-button-island>
+              {isLoading ? <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" /> : <ArrowRight className="h-4 w-4" weight="bold" />}
+            </span>
+          </Button>
+        </form>
+
+        <div className="soft-divider" data-animate />
+
+        <div className="space-y-3" data-animate>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[1rem] bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]">
+              <Heartbeat className="h-5 w-5" weight="duotone" />
             </div>
             <div>
-              <h1 className="text-lg font-display font-extrabold text-foreground">Global Diagnostic</h1>
-              <p className="text-[11px] text-muted-foreground">Saúde Inteligente • Luanda</p>
+              <p className="text-sm font-semibold tracking-[-0.02em] text-foreground">Criar acesso</p>
+              <p className="text-sm text-muted-foreground">Escolha o percurso de entrada que corresponde ao seu perfil.</p>
             </div>
           </div>
 
-          {/* Mobile hero */}
-          <div className="lg:hidden mb-8 rounded-2xl overflow-hidden aspect-[2/1] shadow-elevated relative">
-            <img src={heroImage} alt="Global Diagnostic" className="w-full h-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-foreground/70 to-transparent" />
-            <div className="absolute bottom-3 left-4 right-4">
-              <p className="text-white font-display font-bold text-sm">Cuidado médico inteligente</p>
-              <p className="text-white/60 text-xs">Triagem IA • Teleconsulta • Receitas</p>
-            </div>
-          </div>
-
-          <h2 className="text-2xl font-display font-extrabold text-foreground mb-1">Bem-vindo de volta</h2>
-          <p className="text-sm text-muted-foreground mb-8">Faça login para continuar.</p>
-
-          <form onSubmit={handleLogin} className="space-y-3.5">
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-muted-foreground" />
-              <Input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12 rounded-xl bg-card border-border focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all" disabled={isLoading} />
-            </div>
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-muted-foreground" />
-              <Input type={showPassword ? "text" : "password"} placeholder="Senha" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10 pr-10 h-12 rounded-xl bg-card border-border focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all" disabled={isLoading} />
-              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors">
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          <div className="grid gap-3 md:grid-cols-3">
+            {registerCards.map((card) => (
+              <button
+                key={card.path}
+                type="button"
+                onClick={() => navigate(card.path)}
+                className="surface-shell text-left"
+                data-hover-card
+              >
+                <div className="surface-core h-full px-4 py-5">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]">
+                    <card.icon className="h-5 w-5" weight="duotone" />
+                  </div>
+                  <p className="mt-4 text-base font-semibold tracking-[-0.03em] text-foreground">{card.title}</p>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">{card.copy}</p>
+                </div>
               </button>
-            </div>
-
-            <div className="flex items-center justify-between pt-0.5">
-              <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
-                <input type="checkbox" className="rounded border-border accent-primary w-3.5 h-3.5" />
-                Lembrar-me
-              </label>
-              <button type="button" className="text-sm text-primary font-medium hover:underline">
-                Esqueci a senha
-              </button>
-            </div>
-
-            <Button type="submit" disabled={isLoading} className="w-full h-12 rounded-xl gradient-primary text-primary-foreground font-semibold text-sm shadow-button hover:shadow-glow transition-all duration-300 mt-2">
-              {isLoading ? <div className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> : (
-                <span className="flex items-center gap-2">Entrar <ArrowRight className="w-4 h-4" /></span>
-              )}
-            </Button>
-          </form>
-
-          {/* Register options */}
-          <div className="mt-10">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="flex-1 h-px bg-border" />
-              <p className="text-xs text-muted-foreground font-medium">Criar nova conta</p>
-              <div className="flex-1 h-px bg-border" />
-            </div>
-            <div className="grid grid-cols-3 gap-2.5">
-              {[
-                { icon: Users, label: "Família", path: "/registro/familia" },
-                { icon: User, label: "Paciente", path: "/registro/individual" },
-                { icon: Stethoscope, label: "Médico", path: "/registro/medico" },
-              ].map((item) => (
-                <Button
-                  key={item.label}
-                  variant="outline"
-                  onClick={() => navigate(item.path)}
-                  className="h-auto py-3.5 rounded-xl border-border bg-card hover:bg-accent hover:border-primary/20 flex flex-col items-center gap-1.5 transition-all duration-200"
-                >
-                  <item.icon className="w-5 h-5 text-primary" />
-                  <span className="text-xs font-semibold text-foreground">{item.label}</span>
-                </Button>
-              ))}
-            </div>
+            ))}
           </div>
+        </div>
 
-          <p className="text-center text-xs text-muted-foreground mt-8">
-            Precisa de ajuda? <button className="text-primary font-medium hover:underline">Suporte</button>
-          </p>
-        </motion.div>
+        <p className="text-sm leading-6 text-muted-foreground" data-animate>
+          Serviços e áreas de seguimento disponíveis no portal: {clinicServiceReferences.join(", ")}.
+        </p>
       </div>
-    </div>
+    </AuthShell>
   );
 };
 

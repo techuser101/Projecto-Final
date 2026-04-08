@@ -1,102 +1,190 @@
-import { useState, useEffect } from "react";
-import { ArrowLeft } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { CalendarDots, CaretLeft, ClockCounterClockwise, FileText, Heartbeat } from "@phosphor-icons/react";
+
+import EmptyState from "@/components/EmptyState";
 import MobileLayout from "@/components/MobileLayout";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLuxuryMotion } from "@/hooks/useLuxuryMotion";
 import { supabase } from "@/integrations/supabase/client";
 
-const typeColors: Record<string, string> = {
-  triage: "bg-primary",
-  appointment: "bg-info",
-  file: "bg-success",
-};
+const iconMap = {
+  triage: Heartbeat,
+  appointment: CalendarDots,
+  file: FileText,
+} as const;
+
+const toneMap = {
+  triage: "bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]",
+  appointment: "bg-[hsl(var(--info)/0.12)] text-[hsl(var(--info))]",
+  file: "bg-[hsl(var(--panel))] text-foreground",
+} as const;
 
 const HealthTimeline = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const timelineRef = useRef<HTMLDivElement>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  useLuxuryMotion(timelineRef, [events.length, loading]);
+
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      return;
+    }
+
     const load = async () => {
-      const [triages, appts, files] = await Promise.all([
+      const [triages, appointments, files] = await Promise.all([
         supabase.from("triage_sessions").select("*").eq("patient_id", user.id).order("created_at", { ascending: false }).limit(20),
         supabase.from("appointments").select("*").eq("patient_id", user.id).order("appointment_date", { ascending: false }).limit(20),
         supabase.from("medical_files").select("*").eq("patient_id", user.id).order("created_at", { ascending: false }).limit(10),
       ]);
 
-      const timeline: any[] = [];
-      triages.data?.forEach(t => timeline.push({
-        date: t.created_at,
-        title: "Triagem IA concluída",
-        desc: `Sintomas: ${t.symptoms || "N/A"} • Urgência: ${t.urgency_level || "—"}`,
-        type: "triage",
-      }));
-      appts.data?.forEach(a => timeline.push({
-        date: a.appointment_date,
-        title: `Consulta - ${a.specialty}`,
-        desc: `${a.type} • Status: ${a.status}${a.notes ? ` • ${a.notes}` : ""}`,
-        type: "appointment",
-      }));
-      files.data?.forEach(f => timeline.push({
-        date: f.created_at,
-        title: `Arquivo: ${f.file_name}`,
-        desc: f.description || f.file_type,
-        type: "file",
-      }));
+      const merged: any[] = [];
 
-      timeline.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-      setEvents(timeline);
+      triages.data?.forEach((item) =>
+        merged.push({
+          date: item.created_at,
+          title: "Triagem concluída",
+          desc: `Sintomas: ${item.symptoms || "Sem detalhes"} · Urgência: ${item.urgency_level || "não classificada"}`,
+          type: "triage",
+        }),
+      );
+
+      appointments.data?.forEach((item) =>
+        merged.push({
+          date: item.appointment_date,
+          title: `Consulta · ${item.specialty}`,
+          desc: `${item.type} · Estado: ${item.status}${item.notes ? ` · ${item.notes}` : ""}`,
+          type: "appointment",
+        }),
+      );
+
+      files.data?.forEach((item) =>
+        merged.push({
+          date: item.created_at,
+          title: `Arquivo · ${item.file_name}`,
+          desc: item.description || item.file_type,
+          type: "file",
+        }),
+      );
+
+      merged.sort((first, second) => new Date(second.date).getTime() - new Date(first.date).getTime());
+      setEvents(merged);
       setLoading(false);
     };
+
     load();
   }, [user]);
 
+  const groupedEvents = useMemo(() => {
+    const groups: Record<string, any[]> = {};
+
+    events.forEach((event) => {
+      const key = event.date.slice(0, 10);
+      if (!groups[key]) {
+        groups[key] = [];
+      }
+      groups[key].push(event);
+    });
+
+    return groups;
+  }, [events]);
+
   return (
-    <MobileLayout role="paciente" title="Histórico de Saúde">
-      <div className="px-4 pt-4">
-        {loading ? (
-          <div className="flex justify-center py-12">
-            <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : events.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-sm text-muted-foreground">Nenhum registro de saúde encontrado.</p>
-            <p className="text-xs text-muted-foreground mt-1">Faça uma triagem ou agende uma consulta para começar.</p>
-          </div>
-        ) : (
-          <div className="space-y-0">
-            {events.map((event, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.06 }}
-                className="flex gap-4"
+    <MobileLayout role="paciente" title="Histórico clínico">
+      <div ref={timelineRef} className="mx-auto flex max-w-[82rem] flex-col gap-6">
+        <section className="surface-shell" data-animate data-hover-card>
+          <div className="surface-core px-6 py-6 md:px-8 md:py-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <span className="eyebrow-tag">timeline</span>
+                <h2 className="mt-5 text-3xl font-semibold tracking-[-0.06em] text-foreground md:text-4xl">
+                  Linha do seu cuidado
+                </h2>
+                <p className="mt-3 max-w-[42rem] text-sm leading-7 text-muted-foreground md:text-base">
+                  Consulte triagens, consultas e arquivos médicos numa sequência única, organizada para leitura rápida antes de cada atendimento.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate("/paciente")}
+                className="inline-flex items-center gap-2 rounded-full bg-[hsl(var(--panel))] px-4 py-3 text-sm font-semibold text-foreground transition-all duration-500 ease-luxe hover:bg-white"
               >
-                <div className="flex flex-col items-center">
-                  <div className={`w-3.5 h-3.5 rounded-full ${typeColors[event.type] || "bg-muted"} ring-4 ring-background`} />
-                  {i < events.length - 1 && <div className="w-0.5 flex-1 bg-border" />}
-                </div>
-                <div className="flex-1 pb-5">
-                  <div className="bg-card rounded-xl p-4 border border-border shadow-card">
-                    <div className="flex items-center justify-between mb-1">
-                      <p className="text-sm font-bold text-foreground">{event.title}</p>
-                      <span className="text-xs text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">
-                        {new Date(event.date).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{event.desc}</p>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
+                <CaretLeft className="h-4 w-4" weight="bold" />
+                Voltar ao painel
+              </button>
+            </div>
           </div>
-        )}
+        </section>
+
+        <section className="surface-shell" data-animate data-hover-card>
+          <div className="surface-core px-6 py-6 md:px-8 md:py-8">
+            {loading ? (
+              <div className="flex items-center justify-center py-16">
+                <ClockCounterClockwise className="h-8 w-8 animate-spin text-[hsl(var(--primary))]" weight="bold" />
+              </div>
+            ) : events.length === 0 ? (
+              <EmptyState
+                icon={Heartbeat}
+                title="O histórico ainda está vazio"
+                description="Assim que concluir triagens, consultas ou uploads clínicos, eles serão organizados aqui automaticamente."
+              />
+            ) : (
+              <div className="space-y-8">
+                {Object.entries(groupedEvents).map(([date, items]) => (
+                  <div key={date}>
+                    <div className="mb-4 flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]">
+                        <CalendarDots className="h-5 w-5" weight="duotone" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold tracking-[-0.02em] text-foreground">
+                          {new Date(`${date}T00:00:00`).toLocaleDateString("pt-PT", {
+                            day: "2-digit",
+                            month: "long",
+                            year: "numeric",
+                          })}
+                        </p>
+                        <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">atividade clínica do dia</p>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3">
+                      {items.map((item, index) => {
+                        const Icon = iconMap[item.type as keyof typeof iconMap] || FileText;
+                        const tone = toneMap[item.type as keyof typeof toneMap] || "bg-[hsl(var(--panel))] text-foreground";
+
+                        return (
+                          <div key={`${item.title}-${index}`} className="rounded-[1.75rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5">
+                            <div className="flex flex-wrap items-start justify-between gap-4">
+                              <div className="inline-flex items-start gap-3">
+                                <div className={`flex h-11 w-11 items-center justify-center rounded-full ${tone}`}>
+                                  <Icon className="h-5 w-5" weight="duotone" />
+                                </div>
+                                <div>
+                                  <p className="text-base font-semibold tracking-[-0.03em] text-foreground">{item.title}</p>
+                                  <p className="mt-2 max-w-[48rem] text-sm leading-6 text-muted-foreground">{item.desc}</p>
+                                </div>
+                              </div>
+
+                              <span className="rounded-full bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                                {new Date(item.date).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
       </div>
-      <div className="h-4" />
     </MobileLayout>
   );
 };

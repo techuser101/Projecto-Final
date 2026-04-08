@@ -1,203 +1,357 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Calendar, MessageCircle, Activity, Clock, Heart,
-  ChevronRight, Bell, Video, Sparkles, FileText, Plus
-} from "lucide-react";
-import { motion } from "framer-motion";
+  ArrowRight,
+  CalendarDots,
+  ChatsCircle,
+  Files,
+  Heartbeat,
+  ShieldCheck,
+  Sparkle,
+  Stethoscope,
+} from "@phosphor-icons/react";
+
+import EmptyState from "@/components/EmptyState";
 import MobileLayout from "@/components/MobileLayout";
+import OperationalPanel from "@/components/OperationalPanel";
+import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import ProfilePictureUpload from "@/components/ProfilePictureUpload";
+import { clinicIdentity, clinicServiceReferences } from "@/content/clinic";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
+import { useLuxuryMotion } from "@/hooks/useLuxuryMotion";
 import { supabase } from "@/integrations/supabase/client";
+
+const riskMeta = {
+  baixo: {
+    label: "Baixo",
+    text: "text-[hsl(var(--success))]",
+    surface: "bg-[hsl(var(--success)/0.12)]",
+  },
+  moderado: {
+    label: "Moderado",
+    text: "text-[hsl(var(--warning))]",
+    surface: "bg-[hsl(var(--warning)/0.14)]",
+  },
+  alto: {
+    label: "Alto",
+    text: "text-[hsl(var(--destructive))]",
+    surface: "bg-[hsl(var(--destructive)/0.12)]",
+  },
+} as const;
 
 const PatientDashboard = () => {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const { unreadCount } = useNotifications();
+  const dashboardRef = useRef<HTMLDivElement>(null);
 
   const [latestTriage, setLatestTriage] = useState<any>(null);
   const [nextAppointment, setNextAppointment] = useState<any>(null);
-  const [triageCount, setTriageCount] = useState(0);
-  const [appointmentCount, setAppointmentCount] = useState(0);
+
+  useLuxuryMotion(dashboardRef, [latestTriage?.id, nextAppointment?.id, unreadCount]);
 
   useEffect(() => {
-    if (!user) return;
-    supabase.from("triage_sessions").select("*").eq("patient_id", user.id).order("created_at", { ascending: false }).limit(1)
-      .then(({ data }) => { if (data?.[0]) setLatestTriage(data[0]); });
-    supabase.from("triage_sessions").select("id", { count: "exact", head: true }).eq("patient_id", user.id)
-      .then(({ count }) => setTriageCount(count || 0));
-    supabase.from("appointments").select("*").eq("patient_id", user.id).gte("appointment_date", new Date().toISOString()).eq("status", "agendada").order("appointment_date", { ascending: true }).limit(1)
-      .then(({ data }) => { if (data?.[0]) setNextAppointment(data[0]); });
-    supabase.from("appointments").select("id", { count: "exact", head: true }).eq("patient_id", user.id)
-      .then(({ count }) => setAppointmentCount(count || 0));
+    if (!user) {
+      return;
+    }
+
+    supabase
+      .from("triage_sessions")
+      .select("*")
+      .eq("patient_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        if (data?.[0]) {
+          setLatestTriage(data[0]);
+        }
+      });
+
+    supabase
+      .from("appointments")
+      .select("*")
+      .eq("patient_id", user.id)
+      .gte("appointment_date", new Date().toISOString())
+      .eq("status", "agendada")
+      .order("appointment_date", { ascending: true })
+      .limit(1)
+      .then(({ data }) => {
+        if (data?.[0]) {
+          setNextAppointment(data[0]);
+        }
+      });
   }, [user]);
 
-  const urgencyLevel = latestTriage?.urgency_level || "—";
-  const apptDate = nextAppointment?.appointment_date
-    ? new Date(nextAppointment.appointment_date).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-    : null;
+  const appointmentLabel = useMemo(() => {
+    if (!nextAppointment?.appointment_date) {
+      return null;
+    }
 
-  const getGreeting = () => {
-    const h = new Date().getHours();
-    if (h < 12) return "Bom dia";
-    if (h < 18) return "Boa tarde";
-    return "Boa noite";
-  };
+    return new Date(nextAppointment.appointment_date).toLocaleDateString("pt-PT", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }, [nextAppointment]);
 
-  const urgencyColor = urgencyLevel === "baixo" ? "text-success" : urgencyLevel === "moderado" ? "text-warning" : urgencyLevel === "alto" ? "text-emergency" : "text-muted-foreground";
+  const triageRisk =
+    latestTriage?.urgency_level
+      ? riskMeta[latestTriage.urgency_level as keyof typeof riskMeta] || riskMeta.baixo
+      : riskMeta.baixo;
+
+  const lastEvaluation = latestTriage?.created_at
+    ? new Date(latestTriage.created_at).toLocaleDateString("pt-PT", {
+        day: "2-digit",
+        month: "short",
+      })
+    : "Sem avaliação recente";
+
+  const quickLinks = [
+    {
+      title: "Mensagens clínicas",
+      copy:
+        unreadCount > 0
+          ? "Existem respostas por rever no canal clínico."
+          : "O canal clínico está sem novas respostas pendentes.",
+      path: "/mensagens",
+      icon: ChatsCircle,
+      badge: unreadCount > 0 ? `${unreadCount}` : null,
+    },
+    {
+      title: "Histórico assistencial",
+      copy: "Reveja triagens, consultas, exames e registos na ordem certa antes da próxima marcação.",
+      path: "/paciente/historico",
+      icon: Files,
+      badge: null,
+    },
+  ];
+
+  const summaryItems = [
+    {
+      label: "Última avaliação",
+      value: lastEvaluation,
+      detail: latestTriage?.summary || "Assim que concluir uma nova triagem, o resumo clínico surgirá aqui.",
+    },
+    {
+      label: "Nível de risco",
+      value: triageRisk.label,
+      detail: latestTriage?.recommended_specialty || "Ainda sem especialidade sugerida.",
+    },
+    {
+      label: "Comunicação",
+      value: unreadCount > 0 ? "Há mensagens por rever" : "Sem mensagens pendentes",
+      detail:
+        unreadCount > 0
+          ? "Abra o canal clínico para responder ao acompanhamento em curso."
+          : "O canal de contacto está actualizado neste momento.",
+    },
+  ];
+
+  const patientName = profile?.name?.split(" ")[0] || "Paciente";
 
   return (
-    <MobileLayout role="paciente">
-      <div className="px-5 pt-5 pb-8 space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <ProfilePictureUpload currentUrl={profile?.avatar_url} size="sm" />
-            <div>
-              <p className="text-xs text-muted-foreground">{getGreeting()},</p>
-              <h1 className="text-lg font-display font-extrabold text-foreground leading-tight">{profile?.name || "Paciente"}</h1>
-            </div>
-          </div>
-          <button className="relative p-2 rounded-lg bg-card border border-border hover:bg-accent transition-colors" onClick={() => {}}>
-            <Bell className="w-4.5 h-4.5 text-muted-foreground" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-emergency rounded-full flex items-center justify-center">
-                <span className="text-[9px] font-bold text-emergency-foreground">{unreadCount}</span>
-              </span>
-            )}
-          </button>
-        </div>
-
-        {/* Primary CTA - Book Appointment */}
-        <motion.button
-          whileTap={{ scale: 0.98 }}
-          onClick={() => navigate("/paciente/consultas")}
-          className="w-full gradient-primary rounded-2xl p-5 shadow-button flex items-center gap-4 text-left group"
-        >
-          <div className="w-12 h-12 bg-primary-foreground/15 rounded-xl flex items-center justify-center">
-            <Plus className="w-6 h-6 text-primary-foreground" />
-          </div>
-          <div className="flex-1">
-            <p className="text-primary-foreground font-display font-bold text-base">Marcar Consulta</p>
-            <p className="text-primary-foreground/60 text-sm">Agende com um especialista</p>
-          </div>
-          <ChevronRight className="w-5 h-5 text-primary-foreground/40 group-hover:translate-x-0.5 transition-transform" />
-        </motion.button>
-
-        {/* Stats Grid */}
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: "Avaliações", value: String(triageCount), icon: Activity, color: "text-primary", bg: "bg-accent" },
-            { label: "Consultas", value: String(appointmentCount), icon: Calendar, color: "text-info", bg: "bg-info/8" },
-            { label: "Nível Risco", value: urgencyLevel === "—" ? "—" : urgencyLevel.charAt(0).toUpperCase() + urgencyLevel.slice(1), icon: Heart, color: urgencyColor, bg: urgencyLevel === "baixo" ? "bg-success/8" : urgencyLevel === "moderado" ? "bg-warning/8" : urgencyLevel === "alto" ? "bg-emergency/8" : "bg-secondary" },
-          ].map((stat, i) => (
-            <motion.div
-              key={stat.label}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 + i * 0.05 }}
-              className="bg-card rounded-xl p-3.5 border border-border shadow-card text-center"
-            >
-              <div className={`w-8 h-8 ${stat.bg} rounded-lg flex items-center justify-center mx-auto mb-2`}>
-                <stat.icon className={`w-4 h-4 ${stat.color}`} />
+    <MobileLayout role="paciente" title="Painel do paciente">
+      <div ref={dashboardRef} className="mx-auto flex max-w-[90rem] flex-col gap-6">
+        <PageHeader
+          eyebrow="visão do cuidado"
+          title={`Olá, ${patientName}`}
+          description={`Acompanhe o próximo passo do seu cuidado na ${clinicIdentity.shortName}, retome a triagem quando necessário e mantenha consultas, exames e comunicação clínica no mesmo portal.`}
+          meta={
+            <>
+              <div className="meta-chip">
+                <ShieldCheck className="h-4 w-4 text-[hsl(var(--primary-strong))]" weight="duotone" />
+                Sessão pronta
               </div>
-              <p className={`text-base font-bold ${stat.color}`}>{stat.value}</p>
-              <p className="text-[10px] text-muted-foreground font-medium mt-0.5">{stat.label}</p>
-            </motion.div>
-          ))}
-        </div>
-
-        {/* Next Appointment */}
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="bg-card rounded-xl p-4 border border-border shadow-card">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-display font-bold text-foreground text-sm">Próxima Consulta</h3>
-            <button onClick={() => navigate("/paciente/consultas")} className="text-xs text-primary font-medium hover:underline">Ver todas</button>
-          </div>
-          {nextAppointment ? (
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-accent flex items-center justify-center flex-shrink-0">
-                <Calendar className="w-5 h-5 text-primary" />
+              <div className={`meta-chip ${triageRisk.text}`}>
+                <Heartbeat className="h-4 w-4" weight="duotone" />
+                Risco {triageRisk.label.toLowerCase()}
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-foreground text-sm">{nextAppointment.specialty}</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <Clock className="w-3 h-3 text-muted-foreground" />
-                  <p className="text-xs text-muted-foreground">{apptDate} • {nextAppointment.type}</p>
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-muted-foreground" />
-            </div>
-          ) : (
-            <div className="text-center py-3">
-              <p className="text-sm text-muted-foreground">Nenhuma consulta agendada</p>
-            </div>
-          )}
-        </motion.div>
+            </>
+          }
+          actions={
+            <>
+              <Button type="button" variant="outline" onClick={() => navigate("/paciente/consultas")} data-hover-button>
+                Ver consultas
+              </Button>
+              <Button type="button" onClick={() => navigate("/paciente/triagem")} data-hover-button>
+                <span>Continuar triagem</span>
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/18" data-button-island>
+                  <ArrowRight className="h-4 w-4" weight="bold" />
+                </span>
+              </Button>
+            </>
+          }
+        />
 
-        {/* AI Triage CTA */}
-        <motion.button
-          whileTap={{ scale: 0.98 }}
-          onClick={() => navigate("/paciente/triagem")}
-          className="w-full bg-card rounded-xl p-4 border border-border shadow-card flex items-center gap-3 text-left hover:border-primary/20 transition-colors group"
-        >
-          <div className="w-11 h-11 bg-accent rounded-xl flex items-center justify-center">
-            <Sparkles className="w-5 h-5 text-primary" />
-          </div>
-          <div className="flex-1">
-            <p className="font-display font-bold text-foreground text-sm">Triagem com IA</p>
-            <p className="text-xs text-muted-foreground">Avaliação inteligente de sintomas</p>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
-        </motion.button>
-
-        {/* Quick Actions */}
-        <div>
-          <h3 className="font-display font-bold text-foreground text-sm mb-3">Acesso Rápido</h3>
-          <div className="grid grid-cols-4 gap-2.5">
-            {[
-              { icon: Calendar, label: "Consultas", path: "/paciente/consultas" },
-              { icon: MessageCircle, label: "Mensagens", path: "/mensagens" },
-              { icon: FileText, label: "Histórico", path: "/paciente/historico" },
-              { icon: Video, label: "Vídeo", path: "/paciente/consultas" },
-            ].map((action, i) => (
-              <motion.button
-                key={action.label}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 + i * 0.04 }}
-                onClick={() => navigate(action.path)}
-                className="bg-card rounded-xl p-3 border border-border shadow-card flex flex-col items-center gap-1.5 hover:border-primary/20 transition-all"
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.08fr)_minmax(20rem,0.92fr)]">
+          <OperationalPanel
+            eyebrow="próximo passo"
+            title="Aceda ao que precisa agora"
+            description="Use os atalhos principais para avançar no percurso clínico sem navegar por secções decorativas."
+            icon={Sparkle}
+          >
+            <div className="grid gap-3 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => navigate("/paciente/triagem")}
+                className="rounded-[1.6rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5 text-left transition-all duration-500 ease-luxe hover:border-[hsl(var(--primary)/0.24)] hover:bg-white"
+                data-hover-card
               >
-                <div className="w-9 h-9 bg-secondary rounded-lg flex items-center justify-center">
-                  <action.icon className="w-4 h-4 text-primary" />
+                <div className="flex items-center justify-between gap-3">
+                  <div className={`flex h-11 w-11 items-center justify-center rounded-[1rem] ${triageRisk.surface} ${triageRisk.text}`}>
+                    <Heartbeat className="h-5 w-5" weight="duotone" />
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-muted-foreground" weight="bold" />
                 </div>
-                <span className="text-[10px] font-medium text-muted-foreground">{action.label}</span>
-              </motion.button>
-            ))}
-          </div>
+                <p className="mt-5 text-lg font-semibold tracking-[-0.04em] text-foreground">Continuar triagem assistida</p>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Retome a conversa clínica ou descreva novos sintomas para receber orientação actualizada.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate("/mensagens")}
+                className="rounded-[1.6rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5 text-left transition-all duration-500 ease-luxe hover:border-[hsl(var(--primary)/0.24)] hover:bg-white"
+                data-hover-card
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]">
+                    <ChatsCircle className="h-5 w-5" weight="duotone" />
+                  </div>
+                  {unreadCount > 0 ? (
+                    <span className="inline-flex min-h-[1.5rem] min-w-[1.5rem] items-center justify-center rounded-full bg-[hsl(var(--destructive))] px-1.5 text-[0.68rem] font-semibold text-white">
+                      {unreadCount}
+                    </span>
+                  ) : (
+                    <ArrowRight className="h-4 w-4 text-muted-foreground" weight="bold" />
+                  )}
+                </div>
+                <p className="mt-5 text-lg font-semibold tracking-[-0.04em] text-foreground">Abrir mensagens clínicas</p>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Fale com a equipa clínica da {clinicIdentity.shortName} e acompanhe respostas ou convites de teleconsulta.
+                </p>
+              </button>
+            </div>
+          </OperationalPanel>
+
+          <OperationalPanel
+            eyebrow="próxima consulta"
+            title="Agenda assistencial"
+            description="Confirme o contexto da sua próxima marcação e avance para os detalhes quando precisar."
+            icon={CalendarDots}
+          >
+            {nextAppointment ? (
+              <div className="rounded-[1.65rem] border border-[hsl(var(--border))] bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,242,236,0.96))] px-5 py-5">
+                <p className="panel-kicker">consulta confirmada</p>
+                <p className="text-2xl font-semibold tracking-[-0.05em] text-foreground">{nextAppointment.specialty}</p>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  {nextAppointment.type} marcada para {appointmentLabel}. O acompanhamento mantém-se alinhado com o seu histórico recente.
+                </p>
+                <div className="mt-5 section-divider" />
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <div className="meta-chip">
+                    <CalendarDots className="h-4 w-4 text-[hsl(var(--primary-strong))]" weight="duotone" />
+                    {appointmentLabel}
+                  </div>
+                  <div className="meta-chip">
+                    <Stethoscope className="h-4 w-4 text-[hsl(var(--primary-strong))]" weight="duotone" />
+                    {nextAppointment.type}
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  className="mt-6 w-full justify-between"
+                  onClick={() => navigate("/paciente/consultas")}
+                  data-hover-button
+                >
+                  <span>Ver detalhes da consulta</span>
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]" data-button-island>
+                    <ArrowRight className="h-4 w-4" weight="bold" />
+                  </span>
+                </Button>
+              </div>
+            ) : (
+              <EmptyState
+                icon={CalendarDots}
+                title="Ainda sem consulta agendada"
+                description="Escolha um horário com um especialista para manter o acompanhamento clínico em dia."
+                actionLabel="Marcar consulta"
+                onAction={() => navigate("/paciente/consultas")}
+              />
+            )}
+          </OperationalPanel>
         </div>
 
-        {/* Health Summary */}
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }} className="bg-card rounded-xl p-4 border border-border shadow-card">
-          <h3 className="font-display font-bold text-foreground text-sm mb-3">Resumo de Saúde</h3>
-          <div className="grid grid-cols-2 gap-2.5">
-            {[
-              { label: "Última avaliação", value: latestTriage?.created_at ? new Date(latestTriage.created_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }) : "—" },
-              { label: "Nível de risco", value: urgencyLevel, isRisk: true },
-              { label: "Sintomas", value: latestTriage?.symptoms || "Nenhum" },
-              { label: "Especialidade", value: latestTriage?.recommended_specialty || "—" },
-            ].map((item, i) => (
-              <div key={i} className="bg-secondary/60 rounded-lg p-2.5">
-                <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">{item.label}</p>
-                <p className={`text-xs font-semibold mt-0.5 truncate ${
-                  item.isRisk ? urgencyColor : "text-foreground"
-                }`}>{item.value}</p>
-              </div>
-            ))}
-          </div>
-        </motion.div>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+          <OperationalPanel
+            eyebrow="resumo clínico"
+            title="Leitura rápida antes da próxima decisão"
+            description="Os sinais essenciais do seu percurso ficam agrupados aqui para consulta imediata."
+            icon={Stethoscope}
+          >
+            <div className="divide-y divide-[hsl(var(--border)/0.8)] rounded-[1.6rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))]">
+              {summaryItems.map((item) => (
+                <div key={item.label} className="px-5 py-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="panel-kicker">{item.label}</p>
+                      <p className="text-lg font-semibold tracking-[-0.04em] text-foreground">{item.value}</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.detail}</p>
+                </div>
+              ))}
+            </div>
+          </OperationalPanel>
+
+          <OperationalPanel
+            eyebrow="atalhos do percurso"
+            title="Áreas que pode precisar a seguir"
+            description={`Aceda rapidamente à agenda, ao histórico e a áreas como ${clinicServiceReferences.slice(0, 2).join(" e ")} a partir do mesmo painel.`}
+            icon={Files}
+          >
+            <div className="grid gap-3 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => navigate("/paciente/consultas")}
+                className="rounded-[1.55rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5 text-left transition-all duration-500 ease-luxe hover:bg-white"
+                data-hover-card
+              >
+                <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-white text-[hsl(var(--primary-strong))]">
+                  <CalendarDots className="h-5 w-5" weight="duotone" />
+                </div>
+                <p className="mt-4 text-base font-semibold tracking-[-0.03em] text-foreground">Rever agenda</p>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">Confirme horários, estados de consulta e próximos passos do acompanhamento.</p>
+              </button>
+
+              {quickLinks.map((item) => (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => navigate(item.path)}
+                  className="rounded-[1.55rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5 text-left transition-all duration-500 ease-luxe hover:bg-white"
+                  data-hover-card
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-white text-[hsl(var(--primary-strong))]">
+                      <item.icon className="h-5 w-5" weight="duotone" />
+                    </div>
+                    {item.badge ? (
+                      <span className="inline-flex min-h-[1.4rem] min-w-[1.4rem] items-center justify-center rounded-full bg-[hsl(var(--destructive))] px-1 text-[0.68rem] font-semibold text-white">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-4 text-base font-semibold tracking-[-0.03em] text-foreground">{item.title}</p>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.copy}</p>
+                </button>
+              ))}
+            </div>
+          </OperationalPanel>
+        </div>
       </div>
     </MobileLayout>
   );

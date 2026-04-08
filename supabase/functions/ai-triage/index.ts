@@ -11,8 +11,8 @@ serve(async (req) => {
 
   try {
     const { messages } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
+    if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY is not configured");
 
     const systemPrompt = `Você é um assistente de triagem médica do Global Diagnostic, uma clínica em Angola.
 Seu papel é fazer perguntas sobre os sintomas do paciente de forma empática e profissional.
@@ -24,17 +24,39 @@ REGRAS:
 - Responda SEMPRE em português
 - Seja empático mas objetivo
 - NÃO faça diagnósticos definitivos - sugira especialidades e urgência
-- Quando tiver informações suficientes, inclua no final da mensagem um bloco JSON entre tags <TRIAGE_RESULT> com: symptoms, urgency_level (baixo/moderado/alto/emergencia), recommended_specialty, is_emergency (boolean), summary`;
+- Quando tiver informações suficientes, inclua no final da mensagem um bloco JSON entre tags <TRIAGE_RESULT> com: symptoms, urgency_level (baixo/moderado/alto/emergencia), recommended_specialty, is_emergency (boolean), summary
+- Após gerar o TRIAGE_RESULT, ofereça o agendamento no seguinte formato: <BOOK_APPOINTMENT>{"specialty": "...", "date": "YYYY-MM-DD", "time": "HH:MM"}</BOOK_APPOINTMENT>
+- Para a data, sugira 2-3 dias à frente. Para o horário, sugira 09:00 ou 14:00`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const tools = [
+      {
+        type: "function",
+        function: {
+          name: "book_appointment",
+          description: "Offer to book a medical appointment for the patient",
+          parameters: {
+            type: "object",
+            properties: {
+              specialty: { type: "string", description: "Medical specialty recommended by triage" },
+              date: { type: "string", description: "Proposed appointment date in YYYY-MM-DD format" },
+              time: { type: "string", description: "Proposed appointment time in HH:MM format" },
+            },
+            required: ["specialty", "date", "time"],
+          },
+        },
+      },
+    ];
+
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        Authorization: `Bearer ${GROQ_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model: "llama-3.3-70b-versatile",
         messages: [{ role: "system", content: systemPrompt }, ...messages],
+        tools,
         stream: true,
       }),
     });

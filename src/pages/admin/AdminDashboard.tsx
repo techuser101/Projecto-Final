@@ -1,46 +1,65 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Users, Calendar, Activity, XCircle, LogOut, Stethoscope, User } from "lucide-react";
-import { motion } from "framer-motion";
+import {
+  CalendarDots,
+  Heartbeat,
+  ShieldCheck,
+  SignOut,
+  Stethoscope,
+  UsersThree,
+} from "@phosphor-icons/react";
+
 import MobileLayout from "@/components/MobileLayout";
+import OperationalPanel from "@/components/OperationalPanel";
+import PageHeader from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLuxuryMotion } from "@/hooks/useLuxuryMotion";
 import { supabase } from "@/integrations/supabase/client";
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const { signOut } = useAuth();
+  const adminRef = useRef<HTMLDivElement>(null);
   const [stats, setStats] = useState({ patients: 0, doctors: 0, appointments: 0, triages: 0 });
   const [recentAppointments, setRecentAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  useLuxuryMotion(adminRef, [recentAppointments.length, loading]);
+
   useEffect(() => {
     const load = async () => {
-      const [patients, doctors, appts, triages] = await Promise.all([
+      const [patients, doctors, appointmentCount, appointments, triages] = await Promise.all([
         supabase.from("user_roles").select("user_id", { count: "exact", head: true }).eq("role", "paciente"),
         supabase.from("user_roles").select("user_id", { count: "exact", head: true }).eq("role", "medico"),
-        supabase.from("appointments").select("*").order("created_at", { ascending: false }).limit(10),
+        supabase.from("appointments").select("id", { count: "exact", head: true }),
+        supabase.from("appointments").select("*").order("created_at", { ascending: false }).limit(8),
         supabase.from("triage_sessions").select("id", { count: "exact", head: true }),
       ]);
 
       setStats({
         patients: patients.count || 0,
         doctors: doctors.count || 0,
-        appointments: appts.data?.length || 0,
+        appointments: appointmentCount.count || 0,
         triages: triages.count || 0,
       });
 
-      if (appts.data && appts.data.length > 0) {
-        const patientIds = [...new Set(appts.data.map(a => a.patient_id))];
+      if (appointments.data?.length) {
+        const patientIds = [...new Set(appointments.data.map((item) => item.patient_id))];
         const { data: profiles } = await supabase.from("profiles").select("id, name").in("id", patientIds);
-        const profileMap = new Map(profiles?.map(p => [p.id, p.name]) || []);
+        const nameMap = new Map(profiles?.map((item) => [item.id, item.name]) || []);
 
-        setRecentAppointments(appts.data.map(a => ({
-          ...a,
-          patient_name: profileMap.get(a.patient_id) || "Paciente",
-        })));
+        setRecentAppointments(
+          appointments.data.map((item) => ({
+            ...item,
+            patient_name: nameMap.get(item.patient_id) || "Paciente",
+          })),
+        );
       }
+
       setLoading(false);
     };
+
     load();
   }, []);
 
@@ -49,93 +68,220 @@ const AdminDashboard = () => {
     navigate("/");
   };
 
-  const statCards = [
-    { label: "Pacientes", value: String(stats.patients), icon: Users, color: "text-primary bg-secondary" },
-    { label: "Médicos", value: String(stats.doctors), icon: Stethoscope, color: "text-info bg-info/10" },
-    { label: "Consultas", value: String(stats.appointments), icon: Calendar, color: "text-success bg-success/10" },
-    { label: "Triagens IA", value: String(stats.triages), icon: Activity, color: "text-warning bg-warning/10" },
-  ];
+  const serviceState = useMemo(() => {
+    if (loading) {
+      return {
+        access: "A sincronizar acessos clínicos",
+        accessCopy: "A plataforma está a consolidar os perfis disponíveis.",
+        agenda: "A consolidar actividade recente",
+        agendaCopy: "As marcações mais recentes estão a ser carregadas para leitura operacional.",
+        triage: "A verificar o circuito de triagem",
+        triageCopy: "O resumo administrativo será actualizado assim que a leitura terminar.",
+      };
+    }
+
+    return {
+      access:
+        stats.doctors > 0 && stats.patients > 0
+          ? "Perfis assistenciais activos"
+          : stats.doctors === 0
+            ? "Equipa médica ainda por configurar"
+            : "Base de pacientes pronta para expansão",
+      accessCopy:
+        stats.doctors > 0 && stats.patients > 0
+          ? "Há perfis clínicos suficientes para suportar o circuito principal da aplicação."
+          : "Revise os acessos antes de ampliar a operação.",
+      agenda:
+        recentAppointments.length > 0 ? "Existe actividade recente para revisão" : "Ainda sem actividade recente",
+      agendaCopy:
+        recentAppointments.length > 0
+          ? "As últimas consultas já estão visíveis para acompanhamento administrativo."
+          : "Assim que surgirem novas marcações, o resumo operacional será preenchido aqui.",
+      triage: stats.triages > 0 ? "Triagem assistida em circulação" : "Sem triagens recentes",
+      triageCopy:
+        stats.triages > 0
+          ? "O circuito de avaliação clínica está a alimentar a operação normalmente."
+          : "Ainda não há triagens recentes reflectidas nesta vista administrativa.",
+    };
+  }, [loading, recentAppointments.length, stats.doctors, stats.patients, stats.triages]);
 
   return (
-    <MobileLayout role="admin">
-      <div className="gradient-hero px-4 pt-6 pb-6">
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <p className="text-sm text-muted-foreground">Painel Administrativo</p>
-            <h1 className="text-2xl font-bold text-foreground">Global Diagnostic</h1>
-          </div>
-          <motion.button whileTap={{ scale: 0.9 }} onClick={handleLogout} className="p-2.5 bg-card rounded-xl shadow-card">
-            <LogOut className="w-5 h-5 text-muted-foreground" />
-          </motion.button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          {statCards.map((stat, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.08 }}
-              className="bg-card rounded-xl p-4 shadow-card border border-border"
-            >
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center mb-2 ${stat.color}`}>
-                <stat.icon className="w-4 h-4" />
+    <MobileLayout role="admin" title="Operações administrativas">
+      <div ref={adminRef} className="mx-auto flex max-w-[82rem] flex-col gap-6">
+        <PageHeader
+          eyebrow="operações"
+          title="Panorama assistencial"
+          description="Vista administrativa orientada para o estado do serviço, a consistência da agenda e a leitura dos registos mais recentes."
+          meta={
+            <>
+              <div className="meta-chip">
+                <ShieldCheck className="h-4 w-4 text-[hsl(var(--primary-strong))]" weight="duotone" />
+                Acesso administrativo activo
               </div>
-              <p className="text-2xl font-bold text-foreground">{loading ? "..." : stat.value}</p>
-              <p className="text-xs font-semibold text-foreground">{stat.label}</p>
-            </motion.div>
-          ))}
-        </div>
-      </div>
+              <div className="meta-chip">
+                <Stethoscope className="h-4 w-4 text-[hsl(var(--primary-strong))]" weight="duotone" />
+                Vista de leitura operacional
+              </div>
+            </>
+          }
+          actions={
+            <Button type="button" variant="outline" onClick={handleLogout} data-hover-button>
+              <span>Terminar sessão</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[hsl(var(--panel))]" data-button-island>
+                <SignOut className="h-4 w-4 text-[hsl(var(--foreground))]" weight="bold" />
+              </span>
+            </Button>
+          }
+        />
 
-      <div className="px-4 space-y-4 -mt-1">
-        <div>
-          <h3 className="font-bold text-foreground mb-3">Consultas Recentes</h3>
-          {loading ? (
-            <div className="flex justify-center py-6">
-              <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : recentAppointments.length === 0 ? (
-            <div className="bg-card rounded-2xl p-4 border border-border shadow-card text-center">
-              <p className="text-sm text-muted-foreground">Nenhuma consulta registrada</p>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {recentAppointments.slice(0, 5).map((appt, i) => (
-                <motion.div
-                  key={appt.id}
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.3 + i * 0.08 }}
-                  className="bg-card rounded-2xl p-4 border border-border shadow-card"
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <p className="text-sm font-bold text-foreground">{appt.patient_name}</p>
-                      <p className="text-xs text-muted-foreground">{appt.specialty}</p>
-                    </div>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                      appt.status === "agendada" ? "bg-primary/10 text-primary" :
-                      appt.status === "concluida" ? "bg-success/10 text-success" :
-                      appt.status === "cancelada" ? "bg-destructive/10 text-destructive" :
-                      "bg-secondary text-muted-foreground"
-                    }`}>
-                      {appt.status}
-                    </span>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,0.98fr)_minmax(0,1.02fr)]">
+          <OperationalPanel
+            eyebrow="estado do serviço"
+            title="Leitura rápida da operação"
+            description="Esta área resume o que está disponível hoje sem inventar capacidades de gestão que ainda não existem."
+            icon={ShieldCheck}
+          >
+            <div className="divide-y divide-[hsl(var(--border)/0.8)] rounded-[1.7rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))]">
+              <div className="px-5 py-5">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-white text-[hsl(var(--primary-strong))]">
+                    <UsersThree className="h-5 w-5" weight="duotone" />
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">
-                      {new Date(appt.appointment_date).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                    <span className="text-xs bg-secondary text-secondary-foreground px-1.5 py-0.5 rounded-full">{appt.type}</span>
+                  <div>
+                    <p className="panel-kicker">acessos clínicos</p>
+                    <p className="mt-2 text-lg font-semibold tracking-[-0.04em] text-foreground">
+                      {serviceState.access}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">{serviceState.accessCopy}</p>
                   </div>
-                </motion.div>
-              ))}
+                </div>
+              </div>
+
+              <div className="px-5 py-5">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-white text-[hsl(var(--primary-strong))]">
+                    <CalendarDots className="h-5 w-5" weight="duotone" />
+                  </div>
+                  <div>
+                    <p className="panel-kicker">agenda operacional</p>
+                    <p className="mt-2 text-lg font-semibold tracking-[-0.04em] text-foreground">
+                      {serviceState.agenda}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">{serviceState.agendaCopy}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 py-5">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-white text-[hsl(var(--primary-strong))]">
+                    <Heartbeat className="h-5 w-5" weight="duotone" />
+                  </div>
+                  <div>
+                    <p className="panel-kicker">fluxo de triagem</p>
+                    <p className="mt-2 text-lg font-semibold tracking-[-0.04em] text-foreground">
+                      {serviceState.triage}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">{serviceState.triageCopy}</p>
+                  </div>
+                </div>
+              </div>
             </div>
-          )}
+          </OperationalPanel>
+
+          <OperationalPanel
+            eyebrow="âmbito administrativo"
+            title="O que esta vista cobre hoje"
+            description="O painel mantém-se focado em observação do serviço e controlo de sessão, sem prometer ferramentas que ainda não fazem parte do produto."
+            icon={Stethoscope}
+          >
+            <div className="grid gap-3">
+              <div className="rounded-[1.65rem] border border-[hsl(var(--border))] bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,242,236,0.96))] px-5 py-5">
+                <p className="panel-kicker">escopo actual</p>
+                <p className="mt-2 text-lg font-semibold tracking-[-0.04em] text-foreground">
+                  Supervisão operacional e leitura de actividade
+                </p>
+                <p className="mt-3 text-sm leading-7 text-muted-foreground">
+                  Utilize esta área para acompanhar o estado geral da operação assistencial e rever as consultas recentes.
+                </p>
+              </div>
+
+              <div className="rounded-[1.65rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5">
+                <p className="panel-kicker">próximo passo recomendado</p>
+                <p className="mt-2 text-lg font-semibold tracking-[-0.04em] text-foreground">
+                  Validar consistência da agenda e dos perfis clínicos
+                </p>
+                <p className="mt-3 text-sm leading-7 text-muted-foreground">
+                  Sempre que necessário, confirme se a base de utilizadores e os registos de consultas estão coerentes com o circuito clínico.
+                </p>
+              </div>
+            </div>
+          </OperationalPanel>
         </div>
+
+        <OperationalPanel
+          eyebrow="consultas recentes"
+          title="Últimos registos recebidos"
+          description="As consultas mais recentes permanecem acessíveis para leitura administrativa e verificação de estado."
+          icon={CalendarDots}
+        >
+          <div className="grid gap-3">
+            {loading ? (
+              <div className="rounded-[1.6rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5">
+                <p className="text-sm leading-6 text-muted-foreground">A carregar registos operacionais...</p>
+              </div>
+            ) : recentAppointments.length === 0 ? (
+              <div className="rounded-[1.6rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5">
+                <p className="text-sm leading-6 text-muted-foreground">Ainda não há consultas registadas para leitura.</p>
+              </div>
+            ) : (
+              recentAppointments.slice(0, 6).map((appointment) => (
+                <div
+                  key={appointment.id}
+                  className="rounded-[1.65rem] border border-[hsl(var(--border))] bg-[hsl(var(--panel))] px-5 py-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <p className="text-base font-semibold tracking-[-0.03em] text-foreground">
+                        {appointment.patient_name}
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground">{appointment.specialty}</p>
+                      <p className="mt-3 text-sm text-muted-foreground">
+                        {new Date(appointment.appointment_date).toLocaleDateString("pt-PT", {
+                          day: "2-digit",
+                          month: "short",
+                        })}{" "}
+                        ·{" "}
+                        {new Date(appointment.appointment_date).toLocaleTimeString("pt-PT", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <span
+                        className={`rounded-full px-3 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em] ${
+                          appointment.status === "agendada"
+                            ? "bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]"
+                            : appointment.status === "concluida"
+                              ? "bg-[hsl(var(--success)/0.14)] text-[hsl(var(--success))]"
+                              : "bg-[hsl(var(--destructive)/0.12)] text-[hsl(var(--destructive))]"
+                        }`}
+                      >
+                        {appointment.status}
+                      </span>
+                      <span className="rounded-full bg-white px-3 py-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                        {appointment.type}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </OperationalPanel>
       </div>
-      <div className="h-4" />
     </MobileLayout>
   );
 };

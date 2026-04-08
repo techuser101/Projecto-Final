@@ -11,7 +11,7 @@ const NavigationMenu = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <NavigationMenuPrimitive.Root
     ref={ref}
-    className={cn("relative z-10 flex max-w-max flex-1 items-center justify-center", className)}
+    className={cn("relative flex items-center justify-between px-8 py-6 bg-[hsl(var(--accent-200))] border-b border-[hsl(var(--border))] hover:bg-[hsl(var(--accent-400))] ", className)}
     {...props}
   >
     {children}

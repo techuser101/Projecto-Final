@@ -1,17 +1,20 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Mail, Lock, User, Phone, Calendar } from "lucide-react";
+import { ArrowRight, CalendarDots, EnvelopeSimple, IdentificationCard, Phone, SpinnerGap, User } from "@phosphor-icons/react";
+import { toast } from "sonner";
+
+import AuthShell from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { motion } from "framer-motion";
+import { clinicIdentity, clinicServiceReferences } from "@/content/clinic";
 import { useAuth } from "@/contexts/AuthContext";
-import { toast } from "sonner";
+import { useLuxuryMotion } from "@/hooks/useLuxuryMotion";
 import patientImg from "@/assets/patient-female.jpg";
-import appLogo from "@/assets/app-logo.png";
 
 const IndividualRegister = () => {
   const navigate = useNavigate();
   const { signUp } = useAuth();
+  const formRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -20,107 +23,140 @@ const IndividualRegister = () => {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useLuxuryMotion(formRef, [isLoading]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+
     if (!name || !email || !password) {
-      toast.error("Preencha os campos obrigatórios");
+      toast.error("Preencha os campos obrigatórios.");
       return;
     }
+
     if (password !== confirmPassword) {
-      toast.error("As senhas não coincidem");
+      toast.error("As senhas não coincidem.");
       return;
     }
+
     if (password.length < 6) {
-      toast.error("A senha deve ter pelo menos 6 caracteres");
+      toast.error("A senha precisa de pelo menos 6 caracteres.");
       return;
     }
 
     setIsLoading(true);
     const { error } = await signUp(email, password, {
-      name, phone, birthdate, account_type: "paciente",
+      name,
+      phone,
+      birthdate,
+      account_type: "paciente",
     });
+    setIsLoading(false);
 
     if (error) {
       toast.error(error.message);
-      setIsLoading(false);
       return;
     }
 
-    setIsLoading(false);
-    toast.success("Conta criada! Verifique seu email para confirmar.");
+    toast.success("Conta criada. Verifique o seu email.");
     navigate("/");
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col max-w-lg mx-auto">
-      <div className="sticky top-0 z-30 bg-card/95 backdrop-blur-lg border-b border-border px-4 py-3 flex items-center gap-3">
-        <button onClick={() => navigate("/")} className="p-1.5">
-          <ArrowLeft className="w-5 h-5 text-foreground" />
-        </button>
-        <div className="flex-1">
-          <h1 className="text-base font-bold text-foreground">Criar Conta</h1>
-          <p className="text-xs text-muted-foreground">Conta individual de paciente</p>
+    <AuthShell
+      eyebrow="registo individual"
+      title={`Criar conta na ${clinicIdentity.name}`}
+      subtitle="Abra um acesso pessoal para consultas, triagem assistida, resultados e seguimento clínico no portal digital da clínica."
+      heroTitle={
+        <>
+          Um acesso
+          <br />
+          pessoal para
+          <br />
+          o seu cuidado.
+        </>
+      }
+      heroCopy="O registo individual foi pensado para pacientes que precisam de um percurso directo para consultas, exames, teleconsulta e continuidade de acompanhamento."
+      imageSrc={patientImg}
+      imageAlt="Paciente em atendimento na clínica"
+      backLabel="Voltar ao login"
+    >
+      <div ref={formRef} className="space-y-6">
+        <div className="surface-shell" data-animate data-hover-card>
+          <div className="surface-core px-5 py-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]">
+                <IdentificationCard className="h-5 w-5" weight="duotone" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold tracking-[-0.02em] text-foreground">Perfil pessoal</p>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  Este acesso reúne consultas, triagens, exames e histórico clínico associados ao seu utilizador.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
-        <img src={appLogo} alt="Logo" className="w-8 h-8" />
-      </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="flex-1 px-5 py-6"
-      >
-        {/* Patient header */}
-        <div className="flex items-center gap-4 mb-6 bg-card rounded-2xl p-4 border border-border shadow-card">
-          <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-primary/20">
-            <img src={patientImg} alt="Paciente" className="w-full h-full object-cover" />
-          </div>
-          <div>
-            <p className="text-lg font-bold text-foreground">Conta Paciente</p>
-            <p className="text-sm text-muted-foreground">Agende consultas e cuide da sua saúde</p>
-          </div>
-        </div>
+        <form onSubmit={handleSubmit} className="grid gap-5" data-animate>
+          <label className="grid gap-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary-strong))]">Nome completo</span>
+            <div className="relative">
+              <User className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" weight="bold" />
+              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome completo" className="pl-11" />
+            </div>
+          </label>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="relative">
-            <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input placeholder="Nome completo *" value={name} onChange={(e) => setName(e.target.value)} className="pl-10 h-12 rounded-xl bg-card border-border" disabled={isLoading} />
-          </div>
-          <div className="relative">
-            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input type="email" placeholder="Email *" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12 rounded-xl bg-card border-border" disabled={isLoading} />
-          </div>
-          <div className="relative">
-            <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input type="tel" placeholder="Telefone" value={phone} onChange={(e) => setPhone(e.target.value)} className="pl-10 h-12 rounded-xl bg-card border-border" disabled={isLoading} />
-          </div>
-          <div className="relative">
-            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input type="date" placeholder="Data de nascimento" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} className="pl-10 h-12 rounded-xl bg-card border-border" disabled={isLoading} />
+          <label className="grid gap-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary-strong))]">Email</span>
+            <div className="relative">
+              <EnvelopeSimple className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" weight="bold" />
+              <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder={clinicIdentity.supportEmail} className="pl-11" />
+            </div>
+          </label>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary-strong))]">Telefone</span>
+              <div className="relative">
+                <Phone className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" weight="bold" />
+                <Input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+244 ..." className="pl-11" />
+              </div>
+            </label>
+
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary-strong))]">Data de nascimento</span>
+              <div className="relative">
+                <CalendarDots className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" weight="bold" />
+                <Input type="date" value={birthdate} onChange={(event) => setBirthdate(event.target.value)} className="pl-11" />
+              </div>
+            </label>
           </div>
 
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input type="password" placeholder="Criar senha *" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10 h-12 rounded-xl bg-card border-border" disabled={isLoading} />
-          </div>
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input type="password" placeholder="Confirmar senha *" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="pl-10 h-12 rounded-xl bg-card border-border" disabled={isLoading} />
+          <div className="grid gap-5 md:grid-cols-2">
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary-strong))]">Senha</span>
+              <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 6 caracteres" />
+            </label>
+
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary-strong))]">Confirmar senha</span>
+              <Input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Repita a senha" />
+            </label>
           </div>
 
-          <div className="pt-2">
-            <Button type="submit" disabled={isLoading} className="w-full h-12 rounded-xl gradient-primary text-primary-foreground font-semibold shadow-button">
-              {isLoading ? <div className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> : "Criar Conta"}
-            </Button>
-          </div>
+          <Button type="submit" size="lg" className="w-full justify-between px-5" data-hover-button disabled={isLoading}>
+            <span>{isLoading ? "A criar conta..." : "Criar conta individual"}</span>
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/18" data-button-island>
+              {isLoading ? <SpinnerGap className="h-4 w-4 animate-spin" weight="bold" /> : <ArrowRight className="h-4 w-4" weight="bold" />}
+            </span>
+          </Button>
         </form>
 
-        <p className="text-center text-sm text-muted-foreground mt-6">
-          Já tem conta?{" "}
-          <button onClick={() => navigate("/")} className="text-primary font-semibold">Fazer Login</button>
+        <p className="text-sm leading-6 text-muted-foreground" data-animate>
+          Depois do registo, o portal fica pronto para consultas, teleconsulta e áreas de apoio como {clinicServiceReferences.slice(0, 3).join(", ")}.
         </p>
-      </motion.div>
-    </div>
+      </div>
+    </AuthShell>
   );
 };
 

@@ -1,7 +1,7 @@
 project_id = "itjqauaizzetcalgvuoh"
 
 [functions.ai-triage]
-verify_jwt = false
+verify_jwt = true
 
 [functions.create-video-room]
 verify_jwt = false

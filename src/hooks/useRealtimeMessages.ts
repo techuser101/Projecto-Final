@@ -56,6 +56,36 @@ export const useRealtimeMessages = (otherUserId?: string) => {
           }
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "messages" },
+        (payload) => {
+          console.log("========= REALTIME UPDATE RECEIVED =========");
+          console.log("REALTIME UPDATE RECEIVED:", JSON.stringify(payload, null, 2));
+          const updated = payload.new as ChatMessage;
+          console.log("  updated sender:", updated.sender_id, "receiver:", updated.receiver_id);
+          console.log("  updated content:", updated.content);
+          if (
+            (updated.sender_id === user.id && updated.receiver_id === otherUserId) ||
+            (updated.sender_id === otherUserId && updated.receiver_id === user.id)
+          ) {
+            console.log("  -> MATCHES this chat, updating local messages");
+            setMessages((prev) =>
+              prev.map((m) => (m.id === updated.id ? updated : m))
+            );
+          } else {
+            console.log("  -> DOES NOT match this chat, ignoring");
+          }
+          console.log("===========================================");
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "messages" },
+        (payload) => {
+          setMessages((prev) => prev.filter((m) => m.id !== payload.old.id));
+        }
+      )
       .subscribe();
 
     return () => {
@@ -75,5 +105,5 @@ export const useRealtimeMessages = (otherUserId?: string) => {
     [user, otherUserId]
   );
 
-  return { messages, loading, sendMessage };
+  return { messages, loading, sendMessage, setMessages };
 };

@@ -245,6 +245,33 @@ export type Database = {
         }
         Relationships: []
       }
+      triage_conversations: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          patient_id: string
+          role: string
+          session_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          patient_id: string
+          role: string
+          session_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          patient_id?: string
+          role?: string
+          session_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string

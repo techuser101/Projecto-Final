@@ -1,59 +1,70 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import {
-  Home, MessageCircle, Calendar, Activity, Settings,
-  LayoutDashboard, Users, ClipboardList
-} from "lucide-react";
+  CalendarDots,
+  ChatsCircle,
+  Heartbeat,
+  HouseLine,
+  UsersThree,
+} from "@phosphor-icons/react";
+
+type AppRole = "paciente" | "medico" | "admin";
 
 interface BottomNavigationProps {
-  role: "paciente" | "medico" | "admin";
+  role: AppRole;
 }
 
 const navItems = {
   paciente: [
-    { path: "/paciente", icon: Home, label: "Início" },
-    { path: "/paciente/consultas", icon: Calendar, label: "Consultas" },
-    { path: "/paciente/triagem", icon: Activity, label: "Triagem" },
-    { path: "/mensagens", icon: MessageCircle, label: "Mensagens" },
+    { path: "/paciente", icon: HouseLine, label: "Início" },
+    { path: "/paciente/consultas", icon: CalendarDots, label: "Consultas" },
+    { path: "/paciente/triagem", icon: Heartbeat, label: "Triagem" },
+    { path: "/mensagens", icon: ChatsCircle, label: "Mensagens" },
   ],
   medico: [
-    { path: "/medico", icon: Home, label: "Início" },
-    { path: "/medico/agenda", icon: Calendar, label: "Agenda" },
-    { path: "/medico/pacientes", icon: Users, label: "Pacientes" },
-    { path: "/mensagens", icon: MessageCircle, label: "Mensagens" },
+    { path: "/medico", icon: HouseLine, label: "Início" },
+    { path: "/medico/agenda", icon: CalendarDots, label: "Agenda" },
+    { path: "/medico/pacientes", icon: UsersThree, label: "Pacientes" },
+    { path: "/mensagens", icon: ChatsCircle, label: "Mensagens" },
   ],
-  admin: [
-    { path: "/admin", icon: LayoutDashboard, label: "Painel" },
-    { path: "/admin/consultas", icon: ClipboardList, label: "Consultas" },
-    { path: "/admin/medicos", icon: Users, label: "Médicos" },
-    { path: "/admin/config", icon: Settings, label: "Config" },
-  ],
-};
+  admin: [],
+} as const;
 
 const BottomNavigation = ({ role }: BottomNavigationProps) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const items = navItems[role];
+
+  if (role === "admin") {
+    return null;
+  }
 
   return (
-    <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg bg-card/95 backdrop-blur-lg border-t border-border z-50 safe-area-bottom">
-      <div className="flex items-center justify-around py-2 px-2">
-        {items.map((item) => {
-          const isActive = location.pathname === item.path;
+    <nav className="fixed inset-x-0 bottom-4 z-40 px-4 lg:hidden">
+      <div className="floating-pill mx-auto flex max-w-md items-center justify-between rounded-[1.4rem] px-2 py-2">
+        {navItems[role].map((item) => {
+          const isActive =
+            location.pathname === item.path ||
+            (item.path !== `/${role}` && location.pathname.startsWith(`${item.path}/`));
+
           return (
-            <motion.button
-              key={item.path}
-              whileTap={{ scale: 0.9 }}
+            <button
+              key={`${item.path}-${item.label}`}
+              type="button"
               onClick={() => navigate(item.path)}
-              className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-w-[60px] ${
-                isActive ? "text-primary" : "text-muted-foreground"
+              className={`flex min-w-[72px] flex-col items-center gap-1 rounded-[1rem] px-3 py-2 text-[0.68rem] font-medium transition-all duration-500 ease-luxe ${
+                isActive
+                  ? "bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]"
+                  : "text-muted-foreground"
               }`}
             >
-              <div className={`p-1.5 rounded-xl transition-all ${isActive ? "bg-secondary" : ""}`}>
-                <item.icon className="w-5 h-5" />
+              <div
+                className={`flex h-9 w-9 items-center justify-center rounded-[0.9rem] ${
+                  isActive ? "bg-white shadow-[0_16px_28px_-24px_rgba(43,60,56,0.3)]" : "bg-transparent"
+                }`}
+              >
+                <item.icon className="h-5 w-5" weight={isActive ? "duotone" : "regular"} />
               </div>
-              <span className="text-[10px] font-semibold">{item.label}</span>
-            </motion.button>
+              <span>{item.label}</span>
+            </button>
           );
         })}
       </div>
