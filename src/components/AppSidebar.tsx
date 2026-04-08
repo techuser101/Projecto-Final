@@ -77,7 +77,7 @@ const AppSidebar = ({ role, onClose }: AppSidebarProps) => {
   return (
     <aside
       ref={sidebarRef}
-      className="flex h-full flex-col rounded-[2.35rem] border border-white/10 bg-[hsl(var(--sidebar-background))] px-4 py-4 text-[hsl(var(--sidebar-foreground))] shadow-[0_40px_90px_-56px_rgba(12,20,19,0.82)]"
+      className="flex h-full flex-col rounded-[2.35rem] border border-white/10 bg-[hsl(var(--sidebar-background))] px-4 py-4 text-[hsl(var(--sidebar-foreground))] shadow-[0_40px_90px_-56px_rgba(29,59,46,0.72)]"
     >
       <div className="space-y-5" data-animate>
         <div className="flex items-center justify-between">

@@ -58,7 +58,7 @@ const BottomNavigation = ({ role }: BottomNavigationProps) => {
             >
               <div
                 className={`flex h-9 w-9 items-center justify-center rounded-[0.9rem] ${
-                  isActive ? "bg-white shadow-[0_16px_28px_-24px_rgba(43,60,56,0.3)]" : "bg-transparent"
+                  isActive ? "bg-white shadow-[0_16px_28px_-24px_rgba(29,59,46,0.28)]" : "bg-transparent"
                 }`}
               >
                 <item.icon className="h-5 w-5" weight={isActive ? "duotone" : "regular"} />

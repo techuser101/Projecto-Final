@@ -39,7 +39,7 @@ const subtitleSizeMap: Record<BrandMarkSize, string> = {
 
 const themeMap: Record<BrandMarkTheme, { shell: string; title: string; subtitle: string }> = {
   light: {
-    shell: "border-[hsl(var(--border)/0.7)] bg-white/88 shadow-[0_18px_40px_-34px_rgba(42,62,57,0.24)]",
+    shell: "border-[hsl(var(--border)/0.7)] bg-white/88 shadow-[0_18px_40px_-34px_rgba(29,59,46,0.22)]",
     title: "text-foreground",
     subtitle: "text-muted-foreground",
   },

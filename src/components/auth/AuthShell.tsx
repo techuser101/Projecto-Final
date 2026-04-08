@@ -43,9 +43,9 @@ const AuthShell = ({
           data-animate
         >
           <img src={imageSrc} alt={imageAlt} className="absolute inset-0 h-full w-full object-cover opacity-[0.84]" />
-          <div className="absolute inset-0 bg-[linear-gradient(96deg,rgba(18,29,27,0.76)_0%,rgba(18,29,27,0.3)_44%,rgba(18,29,27,0.1)_100%)]" />
-          <div className="absolute inset-y-0 left-0 w-[64%] bg-[radial-gradient(circle_at_top_left,rgba(244,238,229,0.18),transparent_58%)]" />
-          <div className="mesh-orb left-[-10%] top-[-8%] h-72 w-72 bg-[rgba(244,238,229,0.13)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(96deg,rgba(29,59,46,0.72)_0%,rgba(29,59,46,0.28)_44%,rgba(29,59,46,0.08)_100%)]" />
+          <div className="absolute inset-y-0 left-0 w-[64%] bg-[radial-gradient(circle_at_top_left,rgba(255,249,240,0.16),transparent_58%)]" />
+          <div className="mesh-orb left-[-10%] top-[-8%] h-72 w-72 bg-[rgba(255,249,240,0.12)]" />
           <div className="relative flex h-full w-full flex-col justify-between rounded-[2rem] border border-white/10 px-8 py-8">
             <div className="flex items-center justify-between">
               <BrandMark variant="full" theme="dark" size="md" />
@@ -55,7 +55,7 @@ const AuthShell = ({
               </div>
             </div>
 
-            <div className="max-w-[32rem] rounded-[1.9rem] border border-white/12 bg-[linear-gradient(180deg,rgba(16,24,23,0.34),rgba(16,24,23,0.16))] px-6 py-6 backdrop-blur-[2px]">
+            <div className="max-w-[32rem] rounded-[1.9rem] border border-white/12 bg-[linear-gradient(180deg,rgba(29,59,46,0.32),rgba(29,59,46,0.14))] px-6 py-6 backdrop-blur-[2px]">
               <span className="eyebrow-tag bg-white/12 text-white before:bg-white">{eyebrow}</span>
               <h1 className="mt-6 text-5xl font-semibold leading-[0.95] tracking-[-0.07em] xl:text-[4.65rem]">
                 {heroTitle}
@@ -90,7 +90,7 @@ const AuthShell = ({
               <div className="surface-core-soft overflow-hidden p-4">
                 <div className="relative overflow-hidden rounded-[1.6rem]">
                   <img src={imageSrc} alt={imageAlt} className="h-56 w-full object-cover" />
-                  <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(17,28,26,0.04),rgba(17,28,26,0.16)_56%,rgba(17,28,26,0.44)_100%)]" />
+                  <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(29,59,46,0.04),rgba(29,59,46,0.14)_56%,rgba(29,59,46,0.42)_100%)]" />
                   <div className="absolute left-5 top-5">
                     <BrandMark variant="compact" theme="dark" size="sm" />
                   </div>

@@ -705,7 +705,7 @@ const Messages = () => {
             icon={ChatsCircle}
             className="hidden lg:block"
           >
-            <div className="rounded-[1.7rem] border border-[hsl(var(--border))] bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,242,236,0.96))] px-6 py-10">
+            <div className="rounded-[1.7rem] border border-[hsl(var(--border))] bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(255,249,240,0.96))] px-6 py-10">
               <div className="mx-auto flex max-w-[28rem] flex-col items-center text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-[1.2rem] bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]">
                   <ChatsCircle className="h-7 w-7" weight="duotone" />

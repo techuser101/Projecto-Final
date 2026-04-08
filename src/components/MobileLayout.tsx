@@ -41,8 +41,8 @@ const MobileLayout = ({ children, role, title, hideNav }: MobileLayoutProps) => 
     return (
       <div className="relative min-h-[100dvh]">
         <div className="pointer-events-none fixed inset-0 overflow-hidden">
-          <div className="mesh-orb left-[-8%] top-[-8%] h-72 w-72 bg-[rgba(139,169,157,0.14)]" />
-          <div className="mesh-orb bottom-[-12%] right-[-8%] h-80 w-80 bg-[rgba(171,176,166,0.12)]" />
+          <div className="mesh-orb left-[-8%] top-[-8%] h-72 w-72 bg-[rgba(163,196,188,0.12)]" />
+          <div className="mesh-orb bottom-[-12%] right-[-8%] h-80 w-80 bg-[rgba(163,196,188,0.09)]" />
         </div>
         <div className="relative z-10">{children}</div>
       </div>
@@ -52,8 +52,8 @@ const MobileLayout = ({ children, role, title, hideNav }: MobileLayoutProps) => 
   return (
     <div ref={shellRef} className="relative min-h-[100dvh]">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="mesh-orb left-[-8%] top-[-8%] h-72 w-72 bg-[rgba(139,169,157,0.14)]" />
-        <div className="mesh-orb bottom-[-12%] right-[-8%] h-80 w-80 bg-[rgba(171,176,166,0.12)]" />
+        <div className="mesh-orb left-[-8%] top-[-8%] h-72 w-72 bg-[rgba(163,196,188,0.12)]" />
+        <div className="mesh-orb bottom-[-12%] right-[-8%] h-80 w-80 bg-[rgba(163,196,188,0.09)]" />
       </div>
 
       <div className="relative z-10 mx-auto flex max-w-[100rem] gap-6 px-4 py-4 md:px-6">
@@ -69,7 +69,7 @@ const MobileLayout = ({ children, role, title, hideNav }: MobileLayoutProps) => 
               <button
                 type="button"
                 onClick={() => setNavOpen(true)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-[1rem] bg-white text-[hsl(var(--foreground))] shadow-[0_14px_28px_-24px_rgba(35,52,48,0.28)] transition-colors hover:bg-[hsl(var(--accent-soft))] lg:hidden"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-[1rem] bg-white text-[hsl(var(--foreground))] shadow-[0_14px_28px_-24px_rgba(29,59,46,0.26)] transition-colors hover:bg-[hsl(var(--accent-soft))] lg:hidden"
               >
                 <List className="h-5 w-5" weight="bold" />
               </button>
@@ -103,7 +103,7 @@ const MobileLayout = ({ children, role, title, hideNav }: MobileLayoutProps) => 
       </div>
 
       {navOpen ? (
-        <div className="fixed inset-0 z-50 flex bg-[rgba(19,27,25,0.54)] backdrop-blur-xl lg:hidden">
+        <div className="fixed inset-0 z-50 flex bg-[rgba(29,59,46,0.48)] backdrop-blur-xl lg:hidden">
           <div className="h-full w-full max-w-[24rem] p-3">
             <AppSidebar role={role} onClose={() => setNavOpen(false)} />
           </div>

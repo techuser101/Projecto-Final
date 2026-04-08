@@ -137,7 +137,7 @@ const Login = () => {
                     onClick={() => setSelectedRole(role)}
                     className={`rounded-[1.3rem] px-4 py-4 text-left transition-all duration-500 ease-luxe ${
                       isActive
-                        ? "bg-[hsl(var(--primary-strong))] text-white shadow-[0_20px_36px_-28px_rgba(56,88,80,0.52)]"
+                        ? "bg-[hsl(var(--primary-strong))] text-white shadow-[0_20px_36px_-28px_rgba(29,59,46,0.52)]"
                         : "bg-transparent text-muted-foreground hover:bg-[hsl(var(--panel))]"
                     }`}
                   >

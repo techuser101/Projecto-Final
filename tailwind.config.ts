@@ -89,7 +89,7 @@ const config: Config = {
       },
       backgroundImage: {
         "medical-mesh":
-          "radial-gradient(circle at top left, rgba(138,171,158,0.16), transparent 32%), radial-gradient(circle at bottom right, rgba(164,178,170,0.14), transparent 28%)",
+          "radial-gradient(circle at top left, rgba(163,196,188,0.14), transparent 32%), radial-gradient(circle at bottom right, rgba(163,196,188,0.10), transparent 28%)",
       },
       transitionTimingFunction: {
         luxe: "cubic-bezier(0.32, 0.72, 0, 1)",

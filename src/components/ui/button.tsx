@@ -10,9 +10,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[hsl(var(--primary-strong))] text-white shadow-[0_20px_42px_-30px_rgba(56,88,80,0.62)] hover:-translate-y-[1px] hover:bg-[hsl(var(--primary))]",
+          "bg-[hsl(var(--primary-strong))] text-white shadow-[0_20px_42px_-30px_rgba(29,59,46,0.58)] hover:-translate-y-[1px] hover:bg-[hsl(var(--primary))]",
         outline:
-          "border border-[hsl(var(--border)/0.92)] bg-white/90 text-[hsl(var(--foreground))] shadow-[0_16px_32px_-30px_rgba(41,58,54,0.18)] hover:-translate-y-[1px] hover:border-[hsl(var(--primary)/0.26)] hover:bg-white",
+          "border border-[hsl(var(--border)/0.92)] bg-white/92 text-[hsl(var(--foreground))] shadow-[0_16px_32px_-30px_rgba(29,59,46,0.16)] hover:-translate-y-[1px] hover:border-[hsl(var(--primary)/0.26)] hover:bg-white",
         secondary:
           "bg-[hsl(var(--panel))] text-[hsl(var(--foreground))] hover:-translate-y-[1px] hover:bg-[hsl(var(--panel-strong))]",
         ghost:

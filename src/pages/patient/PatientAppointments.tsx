@@ -402,7 +402,7 @@ const PatientAppointments = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 z-40 bg-[rgba(21,31,29,0.42)] backdrop-blur-xl"
+              className="fixed inset-0 z-40 bg-[rgba(29,59,46,0.40)] backdrop-blur-xl"
               onClick={() => setShowBooking(false)}
             />
             <motion.aside

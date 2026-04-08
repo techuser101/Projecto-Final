@@ -7,12 +7,12 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
     <div
       ref={ref}
       className={cn(
-        "relative overflow-hidden rounded-[2rem] bg-[linear-gradient(180deg,rgba(255,255,255,0.92),rgba(220,214,204,0.42))] p-[1px] shadow-card transition-all duration-700 ease-luxe",
+        "relative overflow-hidden rounded-[2rem] bg-[linear-gradient(180deg,rgba(255,255,255,0.94),rgba(255,249,240,0.52))] p-[1px] shadow-card transition-all duration-700 ease-luxe",
         className,
       )}
       {...props}
     >
-      <div className="h-full rounded-[calc(2rem-1px)] bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.92)]">
+      <div className="h-full rounded-[calc(2rem-1px)] bg-[rgba(255,252,248,0.97)] shadow-[inset_0_1px_0_rgba(255,255,255,0.94)]">
         {children}
       </div>
     </div>

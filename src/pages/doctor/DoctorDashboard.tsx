@@ -264,7 +264,7 @@ const DoctorDashboard = () => {
           >
             {nextTodayAppointment ? (
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(18rem,0.95fr)]">
-                <div className="rounded-[1.7rem] border border-[hsl(var(--border))] bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,242,236,0.96))] px-5 py-5">
+                <div className="rounded-[1.7rem] border border-[hsl(var(--border))] bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(255,249,240,0.96))] px-5 py-5">
                   <p className="panel-kicker">próximo atendimento</p>
                   <h3 className="mt-2 text-2xl font-semibold tracking-[-0.05em] text-foreground">
                     {nextTodayAppointment.patient_name}
