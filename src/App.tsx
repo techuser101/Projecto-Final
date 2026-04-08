@@ -42,8 +42,8 @@ const PageFallback = () => (
 
 const AmbientBackdrop = () => (
   <div className="pointer-events-none fixed inset-0 overflow-hidden">
-    <div className="mesh-orb left-[-12%] top-[-10%] h-[24rem] w-[24rem] bg-[rgba(119,157,143,0.18)]" />
-    <div className="mesh-orb bottom-[-16%] right-[-10%] h-[26rem] w-[26rem] bg-[rgba(169,175,166,0.16)]" />
+    <div className="mesh-orb left-[-12%] top-[-10%] h-[24rem] w-[24rem] bg-[rgba(163,196,188,0.14)]" />
+    <div className="mesh-orb bottom-[-16%] right-[-10%] h-[26rem] w-[26rem] bg-[rgba(163,196,188,0.10)]" />
     <div className="page-grid absolute inset-0 opacity-40" />
   </div>
 );
