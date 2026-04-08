@@ -42,3 +42,4 @@ A modern medical appointment booking application built with React, Vite, and Sup
 - `public/`: Static assets
 - `playwright/`: End-to-end tests
 
+# Projecto-Final
