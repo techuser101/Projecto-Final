@@ -1,0 +1,22 @@
+:root{
+  --bg-100: #FFFFFF;
+  --neutral-100: #F7F8FA;
+  --neutral-300: #E6E9EE;
+  --neutral-700: #4B5563;
+
+  --primary-50:  #EAF6F2;
+  --primary-200: #BFE6D8;
+  --primary-500: #6FAF9E;
+  --primary-700: #3E8B76;
+
+  --success-500: #10B981;
+  --warning-500: #F59E0B;
+  --danger-500:  #E11D48;
+
+  --shadow-soft: 0 6px 18px rgba(16,24,40,0.06);
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --font-sans: "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  --font-mono: "Inter var", ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", monospace;
+}

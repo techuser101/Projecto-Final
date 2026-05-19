@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vite/
+*.timestamp-*.mjs
+.opencode/
+.agents/
+.env
+skills-lock.json
+bun.lockb
