@@ -30,6 +30,7 @@ const VideoCall = () => {
   const connectingRef = useRef(false);
   const cleanupRef = useRef(new Set<() => void>());
   const retryCountRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const getPeerId = useCallback(() => {
     const room = roomParam || "default";
@@ -52,6 +53,13 @@ const VideoCall = () => {
     }
   }, []);
 
+  const stopLocalStream = useCallback(() => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+    }
+  }, []);
+
   const updateConsultationStatus = useCallback(async (status: string) => {
     if (!roomParam) return;
     try {
@@ -61,30 +69,44 @@ const VideoCall = () => {
     }
   }, [roomParam]);
 
+  const setupRemoteStream = useCallback((remoteStream: MediaStream) => {
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = remoteStream;
+      remoteVideoRef.current.play().catch(() => {});
+    }
+  }, []);
+
+  const destroyPeer = useCallback(() => {
+    if (peerRef.current) {
+      peerRef.current.destroy();
+      peerRef.current = null;
+    }
+  }, []);
+
   const initPeer = useCallback(async () => {
-    if (connectingRef.current) return;
+    if (connectingRef.current && peerRef.current) return;
     connectingRef.current = true;
     setIsConnecting(true);
     setError(null);
     setCallEnded(false);
     clearCall();
-
-    if (peerRef.current) {
-      peerRef.current.destroy();
-    }
+    destroyPeer();
+    stopLocalStream();
 
     let stream: MediaStream;
 
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: true,
         audio: true,
       });
       localStreamRef.current = stream;
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
+        localVideoRef.current.play().catch(() => {});
       }
     } catch {
+      if (!mountedRef.current) return;
       setError("Não foi possível aceder à câmara ou ao microfone. Verifique as permissões do seu navegador.");
       setIsConnecting(false);
       connectingRef.current = false;
@@ -115,17 +137,16 @@ const VideoCall = () => {
 
       peerRef.current = peer;
 
-      peer.on("open", (id) => {
+      peer.on("open", () => {
         retryCountRef.current = 0;
         if (!targetId) return;
+        if (callerRole !== "paciente") return;
 
         const call = peer.call(targetId, stream);
         if (!call) return;
 
         call.on("stream", (remoteStream) => {
-          if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteStream;
-          }
+          setupRemoteStream(remoteStream);
           setIsConnected(true);
           setIsConnecting(false);
           updateConsultationStatus("in_progress");
@@ -150,9 +171,7 @@ const VideoCall = () => {
         call.answer(stream);
 
         call.on("stream", (remoteStream) => {
-          if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteStream;
-          }
+          setupRemoteStream(remoteStream);
           setIsConnected(true);
           setIsConnecting(false);
           updateConsultationStatus("in_progress");
@@ -166,10 +185,15 @@ const VideoCall = () => {
           }
         });
 
+        call.on("error", (callError) => {
+          console.error("VideoCall: incoming call error", callError);
+        });
+
         callRef.current = call;
       });
 
       peer.on("error", (peerError) => {
+        if (!mountedRef.current) return;
         console.error("VideoCall: peer error", peerError.type);
 
         if (peerError.type === "peer-unavailable") {
@@ -181,10 +205,11 @@ const VideoCall = () => {
             return;
           }
           setTimeout(() => {
+            if (!mountedRef.current) return;
+            const savedCallerRole = callerRole;
+            if (savedCallerRole !== "paciente") return;
             connectingRef.current = false;
-            if (peerRef.current) {
-              peerRef.current.destroy();
-            }
+            destroyPeer();
             initPeer();
           }, 2000);
           return;
@@ -209,34 +234,28 @@ const VideoCall = () => {
         }, 1000);
       });
     } catch (fatalError: unknown) {
+      if (!mountedRef.current) return;
       console.error("VideoCall: fatal init error", fatalError);
       setError("Erro ao inicializar a chamada. Tente novamente.");
       setIsConnecting(false);
       connectingRef.current = false;
     }
-  }, [clearCall, getPeerId, getTargetId, updateConsultationStatus]);
+  }, [clearCall, destroyPeer, getPeerId, getTargetId, setupRemoteStream, stopLocalStream, updateConsultationStatus, callerRole]);
 
   useEffect(() => {
+    mountedRef.current = true;
     updateConsultationStatus("waiting");
     initPeer();
 
     return () => {
+      mountedRef.current = false;
       connectingRef.current = false;
       clearCall();
-      if (peerRef.current) {
-        peerRef.current.destroy();
-      }
-      if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop());
-      }
-    };
-  }, [clearCall, initPeer, updateConsultationStatus]);
-
-  useEffect(() => {
-    return () => {
+      destroyPeer();
+      stopLocalStream();
       updateConsultationStatus("completed");
     };
-  }, [updateConsultationStatus]);
+  }, [clearCall, destroyPeer, initPeer, stopLocalStream, updateConsultationStatus]);
 
   const toggleMic = () => {
     if (!localStreamRef.current) return;
@@ -257,18 +276,11 @@ const VideoCall = () => {
   const leaveCall = useCallback(async () => {
     await updateConsultationStatus("completed");
     clearCall();
-    if (peerRef.current) {
-      peerRef.current.destroy();
-    }
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop());
-    }
-    localStreamRef.current = null;
-    peerRef.current = null;
-    callRef.current = null;
+    destroyPeer();
+    stopLocalStream();
     connectingRef.current = false;
     navigate(-1);
-  }, [clearCall, navigate, updateConsultationStatus]);
+  }, [clearCall, destroyPeer, navigate, stopLocalStream, updateConsultationStatus]);
 
   const canRetry = !isConnecting && !isConnected && !callEnded;
 

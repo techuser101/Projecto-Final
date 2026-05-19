@@ -381,7 +381,8 @@ const PatientAppointments = () => {
     }
 
     setBooking(true);
-    const dateTime = `${bookDate}T${bookTime}:00`;
+    const timePart = bookTime.split(":").slice(0, 2).join(":");
+    const dateTime = new Date(`${bookDate}T${timePart}:00`).toISOString();
 
     const { count: existingCount } = await supabase
       .from("appointments")
@@ -764,7 +765,6 @@ const PatientAppointments = () => {
                         value={bookTime}
                         onChange={(e) => setBookTime(e.target.value)}
                         className="h-12 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm text-[var(--color-text)] outline-none transition-colors focus:border-[var(--color-primary)]"
-                        step="60"
                       />
                     </label>
                     <p className="text-xs text-[var(--color-text-2)]">Escolha a hora e os minutos que pretende para a consulta.</p>

@@ -122,7 +122,8 @@ const suggestionCards = [
 ];
 
 const checkPatientAvailability = async (patientId: string, date: string, time: string) => {
-  const dateTime = `${date}T${time}:00`;
+  const timePart = time.split(":").slice(0, 2).join(":");
+  const dateTime = new Date(`${date}T${timePart}:00`).toISOString();
   const { count, error } = await supabase
     .from("appointments")
     .select("id", { count: "exact", head: true })
@@ -448,7 +449,8 @@ const AITriage = () => {
       setBookingAppointment(false);
       return;
     }
-    const dateTime = `${booking.date}T${booking.time}:00`;
+    const timePart = booking.time.split(":").slice(0, 2).join(":");
+    const dateTime = new Date(`${booking.date}T${timePart}:00`).toISOString();
     const doctorId = await findAvailableDoctor(dateTime);
     if (!doctorId) {
       toast.info("Sem médico disponível neste horário. Escolha outro horário.");
