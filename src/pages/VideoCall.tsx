@@ -31,6 +31,43 @@ type SignalPayload =
   | { type: "ready" }
   | { type: "peer-left" };
 
+const getMediaStream = async (): Promise<MediaStream> => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: true,
+    });
+
+    const videoTrack = stream.getVideoTracks()[0];
+    if (videoTrack && !videoTrack.muted) {
+      console.log("✅ Got real camera stream");
+      return stream;
+    }
+
+    stream.getTracks().forEach(t => t.stop());
+    console.warn("⚠️ Camera muted, falling back to screen capture for testing");
+    throw new Error("camera-muted");
+
+  } catch {
+    console.warn("📺 Using screen capture as camera fallback");
+
+    const screenStream = await navigator.mediaDevices.getDisplayMedia({
+      video: { width: 1280, height: 720 },
+      audio: true,
+    });
+
+    try {
+      const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const audioTrack = micStream.getAudioTracks()[0];
+      if (audioTrack) screenStream.addTrack(audioTrack);
+    } catch {
+      // mic already in use, skip
+    }
+
+    return screenStream;
+  }
+};
+
 const VideoCall = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -44,10 +81,32 @@ const VideoCall = () => {
   const [micEnabled, setMicEnabled] = useState(true);
   const [camEnabled, setCamEnabled] = useState(true);
   const [callEnded, setCallEnded] = useState(false);
+  const [remoteTrackMuted, setRemoteTrackMuted] = useState(false);
+
+  const callStartTimeRef = useRef(Date.now());
+
+  const attachStream = async (videoEl: HTMLVideoElement, stream: MediaStream, isLocal: boolean) => {
+    videoEl.srcObject = stream;
+    videoEl.muted = isLocal;
+
+    try {
+      await videoEl.play();
+    } catch (e) {
+      console.error("play() failed:", e);
+    }
+
+    if ("requestVideoFrameCallback" in videoEl) {
+      (videoEl as any).requestVideoFrameCallback((now: number, meta: any) => {
+        console.log(`First ${isLocal ? "local" : "remote"} video frame received!`, meta.width, "x", meta.height);
+      });
+    }
+  };
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const mountedRef = useRef(true);
@@ -56,6 +115,9 @@ const VideoCall = () => {
   const offerSdpRef = useRef<string | null>(null);
   const answeredRef = useRef(false);
   const pendingIceCandidatesRef = useRef<string[]>([]);
+  const reconnectCountRef = useRef(0);
+  const MAX_RECONNECTS = 3;
+  const connectionStateRef = useRef<string>("new");
 
   const getChannelName = useCallback(() => {
     const room = roomParam || "default";
@@ -78,6 +140,7 @@ const VideoCall = () => {
     answeredRef.current = false;
     offerSdpRef.current = null;
     pendingIceCandidatesRef.current = [];
+    remoteStreamRef.current = null;
   }, []);
 
   const unsubscribeChannel = useCallback(() => {
@@ -123,35 +186,48 @@ const VideoCall = () => {
   }, [sendSignal]);
 
   const handleTrack = useCallback((event: RTCTrackEvent) => {
-    console.log("🎥 [VideoCall] ontrack", event.track.kind, event.track.id, "streams:", event.streams.length);
-    const [remoteStream] = event.streams;
-    if (remoteStream) {
-      console.log("🎥 [VideoCall] ontrack stream tracks:", remoteStream.getTracks().map(t => `${t.kind} enabled=${t.enabled} ready=${t.readyState} muted=${t.muted}`));
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = remoteStream;
-        remoteVideoRef.current.play().then(() => {
-          console.log("🎥 [VideoCall] play succeeded");
-        }).catch((err) => {
-          console.warn("🎥 [VideoCall] play failed:", err.message);
+    console.log("🎥 [VideoCall] ontrack", event.track.kind, event.track.id, "muted:", event.track.muted, "readyState:", event.track.readyState);
+
+    if (event.track.kind === "audio") {
+      const audioStream = new MediaStream([event.track]);
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.srcObject = audioStream;
+        remoteAudioRef.current.play().catch((err) => {
+          console.warn("🔊 [VideoCall] audio play failed:", err.message);
         });
-    setTimeout(() => {
-      const v = remoteVideoRef.current;
-      if (v) {
-        const r = v.getBoundingClientRect();
-        console.log("🎥 [VideoCall] video dims — offset:", v.offsetWidth+"x"+v.offsetHeight, "client:", v.clientWidth+"x"+v.clientHeight, "rect:", Math.round(r.width)+"x"+Math.round(r.height), "top:", Math.round(r.top), "left:", Math.round(r.left));
       }
-    }, 2000);
-      } else {
-        console.log("🎥 [VideoCall] ontrack — no remoteVideoRef");
+    }
+
+    if (event.track.kind === "video") {
+      event.track.onmute = () => {
+        console.warn("Remote track muted — camera likely in use by another tab");
+        setRemoteTrackMuted(true);
+      };
+      event.track.onunmute = () => {
+        setRemoteTrackMuted(false);
+      };
+
+      if (!remoteStreamRef.current) {
+        remoteStreamRef.current = new MediaStream();
       }
-    } else {
-      console.log("🎥 [VideoCall] ontrack — no stream");
+      remoteStreamRef.current.addTrack(event.track);
+      if (remoteVideoRef.current) {
+        attachStream(remoteVideoRef.current, remoteStreamRef.current, false);
+        setTimeout(() => {
+          const v = remoteVideoRef.current;
+          if (v) {
+            const r = v.getBoundingClientRect();
+            console.log("🎥 [VideoCall] video dims — offset:", v.offsetWidth+"x"+v.offsetHeight, "client:", v.clientWidth+"x"+v.clientHeight, "rect:", Math.round(r.width)+"x"+Math.round(r.height), "top:", Math.round(r.top), "left:", Math.round(r.left));
+          }
+        }, 2000);
+      }
     }
   }, []);
 
   const handleConnectionStateChange = useCallback(() => {
     const pc = pcRef.current;
     if (!pc) return;
+    connectionStateRef.current = pc.connectionState;
     console.log("🔌 [VideoCall] connectionState:", pc.connectionState);
     if (pc.connectionState === "connected") {
       setIsConnected(true);
@@ -300,14 +376,15 @@ const VideoCall = () => {
 
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: true,
-      });
+      stream = await getMediaStream();
       localStreamRef.current = stream;
       if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream;
-        localVideoRef.current.play().catch(() => {});
+        attachStream(localVideoRef.current, stream, true);
+      }
+      const videoTrack = stream.getVideoTracks()[0];
+      console.log("📷 [VideoCall] local video track — label:", videoTrack?.label, "muted:", videoTrack?.muted, "enabled:", videoTrack?.enabled, "readyState:", videoTrack?.readyState);
+      if (videoTrack) {
+        videoTrack.enabled = true;
       }
       setTimeout(() => {
         const lv = localVideoRef.current;
@@ -348,6 +425,14 @@ const VideoCall = () => {
         case "ready":
           break;
         case "peer-left":
+          if (connectionStateRef.current !== "connected") {
+            console.warn("Ignoring peer-left — was never fully connected");
+            return;
+          }
+          if (Date.now() - callStartTimeRef.current < 5000) {
+            console.warn("Ignoring early peer-left — likely HMR artifact");
+            return;
+          }
           setIsConnected(false);
           setCallEnded(true);
           if (remoteVideoRef.current) {
@@ -360,6 +445,16 @@ const VideoCall = () => {
     channel.subscribe((status) => {
       if (!mountedRef.current) return;
       console.log("📡 [VideoCall] subscribe status:", status);
+
+      if (status === "CLOSED") {
+        if (reconnectCountRef.current >= MAX_RECONNECTS) {
+          console.warn("Max reconnects reached, stopping");
+          setIsConnected(false);
+          setCallEnded(true);
+          return;
+        }
+        reconnectCountRef.current += 1;
+      }
 
       if (status === "SUBSCRIBED") {
         if (callerRole === "medico") {
@@ -462,7 +557,25 @@ const VideoCall = () => {
         <div className="grid flex-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
           <div className="surface-shell flex min-h-[28rem] flex-col overflow-hidden">
             <div className="surface-core relative flex flex-1 items-center justify-center bg-[hsl(var(--panel))]">
-              <video ref={remoteVideoRef} autoPlay playsInline className={`h-full w-full object-cover ${isConnected ? "opacity-100" : "opacity-0"}`} style={{ outline: '3px solid red' }} />
+              <video ref={remoteVideoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${isConnected ? "opacity-100" : "opacity-0"}`} />
+              <audio ref={remoteAudioRef} autoPlay />
+
+              {import.meta.env.DEV && (
+                <div className="absolute top-2 left-2 z-50 rounded bg-black/70 px-2 py-1 text-xs text-white">
+                  {remoteTrackMuted ? "⚠️ Camera muted (same machine?)" : "✅ Video active"}
+                </div>
+              )}
+
+              {remoteTrackMuted && (
+                <div className="absolute inset-0 flex items-center justify-center bg-slate-900">
+                  <div className="text-center text-white">
+                    <p className="text-sm font-medium">Câmera indisponível</p>
+                    <p className="mt-1 text-xs text-white/60">
+                      O outro participante pode estar a usar a mesma câmera noutro separador.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {!isConnected ? (
                 <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
