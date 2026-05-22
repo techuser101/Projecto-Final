@@ -140,7 +140,7 @@ const PatientDashboard = () => {
     return appointments.find((a) => {
       if (a.status?.toLowerCase() === "cancelada") return false;
       const t = new Date(a.appointment_date).getTime();
-      return t >= t0;
+      return t > t0 - JOIN_TAIL_MS;
     });
   }, [appointments]);
 
@@ -151,7 +151,7 @@ const PatientDashboard = () => {
         const s = a.status?.toLowerCase() ?? "";
         if (s === "cancelada") return false;
         const t = new Date(a.appointment_date).getTime();
-        return t < t0 || s === "concluída" || s === "concluida";
+        return t <= t0 - JOIN_TAIL_MS || s === "concluída" || s === "concluida";
       })
       .sort((a, b) => new Date(b.appointment_date).getTime() - new Date(a.appointment_date).getTime())
       .slice(0, 3);

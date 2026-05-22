@@ -464,10 +464,10 @@ const PatientAppointments = () => {
 
   const now = Date.now();
   const upcoming = appointments.filter(
-    (a) => a.status.toLowerCase() !== "cancelada" && new Date(a.appointment_date).getTime() >= now,
+    (a) => a.status.toLowerCase() !== "cancelada" && new Date(a.appointment_date).getTime() > now - JOIN_TAIL_MS,
   );
   const past = appointments.filter(
-    (a) => a.status.toLowerCase() !== "cancelada" && new Date(a.appointment_date).getTime() < now,
+    (a) => a.status.toLowerCase() !== "cancelada" && new Date(a.appointment_date).getTime() <= now - JOIN_TAIL_MS,
   );
   const cancelled = appointments.filter((a) => a.status.toLowerCase() === "cancelada");
 

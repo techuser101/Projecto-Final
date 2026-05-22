@@ -2,11 +2,34 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faMicrophone, faMicrophoneSlash, faPhoneSlash, faSpinner, faVideoSlash } from "@fortawesome/free-solid-svg-icons";
-import Peer, { type MediaConnection } from "peerjs";
 
 import { supabase } from "@/integrations/supabase/client";
 
-const PEER_UNAVAILABLE_MAX_RETRIES = 30;
+const ICE_SERVERS: RTCConfiguration = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun2.l.google.com:19302" },
+    { urls: "stun:stun3.l.google.com:19302" },
+    { urls: "stun:stun4.l.google.com:19302" },
+    {
+      urls: "turn:relay1.expressturn.com:3478",
+      username: "efRT2T49ER9XKWCMSK",
+      credential: "VO67EZCGOZS3pXK9",
+    },
+  ],
+};
+
+const SIGNAL_MAX_RETRIES = 30;
+const SIGNAL_RETRY_MS = 2000;
+const CHANNEL_NAME_PREFIX = "video-room";
+
+type SignalPayload =
+  | { type: "offer"; sdp: string }
+  | { type: "answer"; sdp: string }
+  | { type: "ice-candidate"; candidate: string }
+  | { type: "ready" }
+  | { type: "peer-left" };
 
 const VideoCall = () => {
   const [searchParams] = useSearchParams();
@@ -24,39 +47,47 @@ const VideoCall = () => {
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const peerRef = useRef<Peer | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
-  const callRef = useRef<MediaConnection | null>(null);
-  const connectingRef = useRef(false);
-  const cleanupRef = useRef(new Set<() => void>());
-  const retryCountRef = useRef(0);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const mountedRef = useRef(true);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const answerReceivedRef = useRef(false);
+  const offerSdpRef = useRef<string | null>(null);
+  const answeredRef = useRef(false);
+  const pendingIceCandidatesRef = useRef<string[]>([]);
 
-  const getPeerId = useCallback(() => {
+  const getChannelName = useCallback(() => {
     const room = roomParam || "default";
-    return `sc-${room}-${callerRole}`.replace(/[^a-zA-Z0-9_-]/g, "_");
-  }, [callerRole, roomParam]);
-
-  const getTargetId = useCallback(() => {
-    if (!roomParam) return null;
-    const targetRole = callerRole === "medico" ? "paciente" : callerRole === "paciente" ? "medico" : null;
-    if (!targetRole) return null;
-    return `sc-${roomParam}-${targetRole}`.replace(/[^a-zA-Z0-9_-]/g, "_");
-  }, [callerRole, roomParam]);
-
-  const clearCall = useCallback(() => {
-    cleanupRef.current.forEach((callback) => callback());
-    cleanupRef.current.clear();
-    if (callRef.current) {
-      callRef.current.close();
-      callRef.current = null;
-    }
-  }, []);
+    return `${CHANNEL_NAME_PREFIX}-${room}`;
+  }, [roomParam]);
 
   const stopLocalStream = useCallback(() => {
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => track.stop());
       localStreamRef.current = null;
+    }
+  }, []);
+
+  const closePeerConnection = useCallback(() => {
+    if (pcRef.current) {
+      pcRef.current.close();
+      pcRef.current = null;
+    }
+    answerReceivedRef.current = false;
+    answeredRef.current = false;
+    offerSdpRef.current = null;
+    pendingIceCandidatesRef.current = [];
+  }, []);
+
+  const unsubscribeChannel = useCallback(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    if (channelRef.current) {
+      supabase.removeChannel(channelRef.current);
+      channelRef.current = null;
     }
   }, []);
 
@@ -69,32 +100,205 @@ const VideoCall = () => {
     }
   }, [roomParam]);
 
-  const setupRemoteStream = useCallback((remoteStream: MediaStream) => {
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = remoteStream;
-      remoteVideoRef.current.play().catch(() => {});
+  const sendSignal = useCallback((payload: SignalPayload) => {
+    if (!channelRef.current) {
+      console.log("🖐️ [VideoCall] sendSignal skipped — no channel");
+      return;
+    }
+    console.log("📤 [VideoCall] sendSignal", payload.type, payload);
+    channelRef.current.send({
+      type: "broadcast",
+      event: "signal",
+      payload,
+    });
+  }, []);
+
+  const handleIceCandidate = useCallback((event: RTCPeerConnectionIceEvent) => {
+    if (event.candidate) {
+      console.log("🧊 [VideoCall] onicecandidate", event.candidate.type, event.candidate.address ?? event.candidate.ip, event.candidate.protocol);
+      sendSignal({ type: "ice-candidate", candidate: JSON.stringify(event.candidate.toJSON()) });
+    } else {
+      console.log("🧊 [VideoCall] onicecandidate — gathering complete");
+    }
+  }, [sendSignal]);
+
+  const handleTrack = useCallback((event: RTCTrackEvent) => {
+    console.log("🎥 [VideoCall] ontrack", event.track.kind, event.track.id, "streams:", event.streams.length);
+    const [remoteStream] = event.streams;
+    if (remoteStream) {
+      console.log("🎥 [VideoCall] ontrack stream tracks:", remoteStream.getTracks().map(t => `${t.kind} enabled=${t.enabled} ready=${t.readyState} muted=${t.muted}`));
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = remoteStream;
+        remoteVideoRef.current.play().then(() => {
+          console.log("🎥 [VideoCall] play succeeded");
+        }).catch((err) => {
+          console.warn("🎥 [VideoCall] play failed:", err.message);
+        });
+    setTimeout(() => {
+      const v = remoteVideoRef.current;
+      if (v) {
+        const r = v.getBoundingClientRect();
+        console.log("🎥 [VideoCall] video dims — offset:", v.offsetWidth+"x"+v.offsetHeight, "client:", v.clientWidth+"x"+v.clientHeight, "rect:", Math.round(r.width)+"x"+Math.round(r.height), "top:", Math.round(r.top), "left:", Math.round(r.left));
+      }
+    }, 2000);
+      } else {
+        console.log("🎥 [VideoCall] ontrack — no remoteVideoRef");
+      }
+    } else {
+      console.log("🎥 [VideoCall] ontrack — no stream");
     }
   }, []);
 
-  const destroyPeer = useCallback(() => {
-    if (peerRef.current) {
-      peerRef.current.destroy();
-      peerRef.current = null;
+  const handleConnectionStateChange = useCallback(() => {
+    const pc = pcRef.current;
+    if (!pc) return;
+    console.log("🔌 [VideoCall] connectionState:", pc.connectionState);
+    if (pc.connectionState === "connected") {
+      setIsConnected(true);
+      setIsConnecting(false);
+      updateConsultationStatus("in_progress");
+    } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+      setIsConnected(false);
+      setCallEnded(true);
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null;
+      }
+    }
+  }, [updateConsultationStatus]);
+
+  const flushPendingIceCandidates = useCallback(() => {
+    const pc = pcRef.current;
+    if (!pc || !pc.remoteDescription) return;
+    const pending = pendingIceCandidatesRef.current;
+    pendingIceCandidatesRef.current = [];
+    for (const candidateStr of pending) {
+      try {
+        const init = JSON.parse(candidateStr) as RTCIceCandidateInit;
+        const c = new RTCIceCandidate(init);
+        console.log("🧊 [VideoCall] flush addIceCandidate:", c.type ?? "?", c.address ?? c.ip ?? "?", c.protocol ?? "?");
+        pc.addIceCandidate(c).catch((err) => {
+          console.warn("🧊 [VideoCall] flush addIceCandidate error:", err);
+        });
+      } catch (e) {
+        console.warn("🧊 [VideoCall] parse error:", e);
+      }
     }
   }, []);
 
-  const initPeer = useCallback(async () => {
-    if (connectingRef.current && peerRef.current) return;
-    connectingRef.current = true;
+  const handleIceCandidateSignal = useCallback((candidateStr: string) => {
+    const pc = pcRef.current;
+    if (pc && pc.remoteDescription) {
+      try {
+        const init = JSON.parse(candidateStr) as RTCIceCandidateInit;
+        const c = new RTCIceCandidate(init);
+        console.log("🧊 [VideoCall] addIceCandidate:", c.type ?? "?", c.address ?? c.ip ?? "?", c.protocol ?? "?");
+        pc.addIceCandidate(c).catch((err) => {
+          console.warn("🧊 [VideoCall] addIceCandidate error:", err);
+        });
+      } catch (e) {
+        console.warn("🧊 [VideoCall] parse error:", e);
+      }
+    } else {
+      console.log("🧊 [VideoCall] buffer ice-candidate —", pc ? "no remoteDescription" : "no PC");
+      pendingIceCandidatesRef.current.push(candidateStr);
+    }
+  }, []);
+
+  const setupPeerConnection = useCallback(() => {
+    const pc = new RTCPeerConnection(ICE_SERVERS);
+    pcRef.current = pc;
+
+    if (localStreamRef.current) {
+      for (const track of localStreamRef.current.getTracks()) {
+        pc.addTrack(track, localStreamRef.current);
+      }
+    }
+
+    pc.onicecandidate = handleIceCandidate;
+    pc.ontrack = handleTrack;
+    pc.onconnectionstatechange = handleConnectionStateChange;
+    pc.oniceconnectionstatechange = () => console.log("🔌 [VideoCall] iceConnectionState:", pc.iceConnectionState);
+    pc.onsignalingstatechange = () => console.log("🔌 [VideoCall] signalingState:", pc.signalingState);
+
+    return pc;
+  }, [handleIceCandidate, handleTrack, handleConnectionStateChange]);
+
+  const handleOffer = useCallback(async (sdp: string) => {
+    if (!mountedRef.current || callerRole !== "medico") return;
+    if (answeredRef.current) return;
+
+    answeredRef.current = true;
+    const pc = setupPeerConnection();
+    try {
+      const offer = JSON.parse(sdp) as RTCSessionDescriptionInit;
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      flushPendingIceCandidates();
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      sendSignal({ type: "answer", sdp: JSON.stringify(answer) });
+    } catch (err) {
+      console.error("VideoCall: handleOffer failed", err);
+      answeredRef.current = false;
+      pc.close();
+      pcRef.current = null;
+    }
+  }, [callerRole, setupPeerConnection, sendSignal, flushPendingIceCandidates]);
+
+  const handleAnswer = useCallback(async (sdp: string) => {
+    if (!mountedRef.current || callerRole !== "paciente") return;
+    if (answerReceivedRef.current) return;
+
+    const pc = pcRef.current;
+    if (!pc) return;
+
+    try {
+      const answer = JSON.parse(sdp) as RTCSessionDescriptionInit;
+      await pc.setRemoteDescription(new RTCSessionDescription(answer));
+      flushPendingIceCandidates();
+      answerReceivedRef.current = true;
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    } catch (err) {
+      console.error("VideoCall: handleAnswer failed", err);
+    }
+  }, [callerRole, flushPendingIceCandidates]);
+
+  const startRetrying = useCallback(() => {
+    let retries = 0;
+
+    const attempt = () => {
+      if (!mountedRef.current) return;
+      if (answerReceivedRef.current) return;
+
+      if (offerSdpRef.current) {
+        sendSignal({ type: "offer", sdp: offerSdpRef.current });
+      }
+
+      retries += 1;
+      if (retries > SIGNAL_MAX_RETRIES) {
+        setError("Não foi possível conectar. Confirme que a outra pessoa também está na chamada.");
+        setIsConnecting(false);
+        return;
+      }
+
+      retryTimerRef.current = setTimeout(attempt, SIGNAL_RETRY_MS);
+    };
+
+    retryTimerRef.current = setTimeout(attempt, 500);
+  }, [sendSignal]);
+
+  const initCall = useCallback(async () => {
+    unsubscribeChannel();
+    closePeerConnection();
+    stopLocalStream();
+
     setIsConnecting(true);
     setError(null);
     setCallEnded(false);
-    clearCall();
-    destroyPeer();
-    stopLocalStream();
 
     let stream: MediaStream;
-
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         video: true,
@@ -105,157 +309,108 @@ const VideoCall = () => {
         localVideoRef.current.srcObject = stream;
         localVideoRef.current.play().catch(() => {});
       }
+      setTimeout(() => {
+        const lv = localVideoRef.current;
+        if (lv) {
+          const rr = lv.getBoundingClientRect();
+          console.log("📷 [VideoCall] local video dims — offset:", lv.offsetWidth+"x"+lv.offsetHeight, "rect:", Math.round(rr.width)+"x"+Math.round(rr.height), "paused:", lv.paused, "srcObject:", !!lv.srcObject, "stream tracks:", stream.getTracks().map(t=>t.kind));
+        }
+      }, 1000);
     } catch {
       if (!mountedRef.current) return;
       setError("Não foi possível aceder à câmara ou ao microfone. Verifique as permissões do seu navegador.");
       setIsConnecting(false);
-      connectingRef.current = false;
       return;
     }
 
-    const peerIdValue = getPeerId();
-    const targetId = getTargetId();
+    const channelName = getChannelName();
+    console.log("📡 [VideoCall] creating channel:", channelName, "role:", callerRole);
+    const channel = supabase.channel(channelName, {
+      config: { broadcast: { self: true } },
+    });
+    channelRef.current = channel;
 
-    try {
-      const peer = new Peer(peerIdValue, {
-        debug: 0,
-        config: {
-          iceServers: [
-            { urls: "stun:stun.l.google.com:19302" },
-            { urls: "stun:stun1.l.google.com:19302" },
-            { urls: "stun:stun2.l.google.com:19302" },
-            { urls: "stun:stun3.l.google.com:19302" },
-            { urls: "stun:stun4.l.google.com:19302" },
-            {
-              urls: "turn:relay1.expressturn.com:3478",
-              username: "efRT2T49ER9XKWCMSK",
-              credential: "VO67EZCGOZS3pXK9",
-            },
-          ],
-        },
-      });
-
-      peerRef.current = peer;
-
-      peer.on("open", () => {
-        retryCountRef.current = 0;
-        if (!targetId) return;
-        if (callerRole !== "paciente") return;
-
-        const call = peer.call(targetId, stream);
-        if (!call) return;
-
-        call.on("stream", (remoteStream) => {
-          setupRemoteStream(remoteStream);
-          setIsConnected(true);
-          setIsConnecting(false);
-          updateConsultationStatus("in_progress");
-        });
-
-        call.on("close", () => {
-          setIsConnected(false);
-          setCallEnded(true);
-          if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = null;
-          }
-        });
-
-        call.on("error", (callError) => {
-          console.error("VideoCall: outgoing call error", callError);
-        });
-
-        callRef.current = call;
-      });
-
-      peer.on("call", (call) => {
-        call.answer(stream);
-
-        call.on("stream", (remoteStream) => {
-          setupRemoteStream(remoteStream);
-          setIsConnected(true);
-          setIsConnecting(false);
-          updateConsultationStatus("in_progress");
-        });
-
-        call.on("close", () => {
-          setIsConnected(false);
-          setCallEnded(true);
-          if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = null;
-          }
-        });
-
-        call.on("error", (callError) => {
-          console.error("VideoCall: incoming call error", callError);
-        });
-
-        callRef.current = call;
-      });
-
-      peer.on("error", (peerError) => {
-        if (!mountedRef.current) return;
-        console.error("VideoCall: peer error", peerError.type);
-
-        if (peerError.type === "peer-unavailable") {
-          retryCountRef.current += 1;
-          if (retryCountRef.current > PEER_UNAVAILABLE_MAX_RETRIES) {
-            setError("Não foi possível conectar. Confirme que a outra pessoa também está na chamada.");
-            setIsConnecting(false);
-            connectingRef.current = false;
-            return;
-          }
-          setTimeout(() => {
-            if (!mountedRef.current) return;
-            const savedCallerRole = callerRole;
-            if (savedCallerRole !== "paciente") return;
-            connectingRef.current = false;
-            destroyPeer();
-            initPeer();
-          }, 2000);
-          return;
-        }
-
-        if (peerError.type === "unavailable-id") {
-          setError("Conflito de ligação. Tente novamente.");
-        } else if (peerError.type === "network") {
-          setError("Erro de rede. Verifique a sua ligação.");
-        } else {
-          setError(`Erro: ${peerError.type}`);
-        }
-        setIsConnecting(false);
-        connectingRef.current = false;
-      });
-
-      peer.on("disconnected", () => {
-        setTimeout(() => {
-          if (peerRef.current && !peerRef.current.destroyed) {
-            peerRef.current.reconnect();
-          }
-        }, 1000);
-      });
-    } catch (fatalError: unknown) {
+    channel.on("broadcast", { event: "signal" }, (msg) => {
       if (!mountedRef.current) return;
-      console.error("VideoCall: fatal init error", fatalError);
-      setError("Erro ao inicializar a chamada. Tente novamente.");
-      setIsConnecting(false);
-      connectingRef.current = false;
-    }
-  }, [clearCall, destroyPeer, getPeerId, getTargetId, setupRemoteStream, stopLocalStream, updateConsultationStatus, callerRole]);
+      const payload = msg.payload as SignalPayload;
+      console.log("📩 [VideoCall] received", payload.type, payload);
+
+      switch (payload.type) {
+        case "offer":
+          handleOffer(payload.sdp);
+          break;
+        case "answer":
+          handleAnswer(payload.sdp);
+          break;
+        case "ice-candidate":
+          handleIceCandidateSignal(payload.candidate);
+          break;
+        case "ready":
+          break;
+        case "peer-left":
+          setIsConnected(false);
+          setCallEnded(true);
+          if (remoteVideoRef.current) {
+            remoteVideoRef.current.srcObject = null;
+          }
+          break;
+      }
+    });
+
+    channel.subscribe((status) => {
+      if (!mountedRef.current) return;
+      console.log("📡 [VideoCall] subscribe status:", status);
+
+      if (status === "SUBSCRIBED") {
+        if (callerRole === "medico") {
+          console.log("🖐️ [VideoCall] doctor subscribed, sending ready");
+          sendSignal({ type: "ready" });
+        }
+
+        if (callerRole === "paciente") {
+          console.log("🖐️ [VideoCall] patient subscribed, creating offer");
+          const pc = setupPeerConnection();
+          pc.createOffer().then((offer) => {
+            return pc.setLocalDescription(offer).then(() => {
+              offerSdpRef.current = JSON.stringify(offer);
+              console.log("🖐️ [VideoCall] offer created, starting retry");
+              startRetrying();
+            });
+          }).catch((err) => {
+            console.error("🖐️ [VideoCall] createOffer failed", err);
+            pc.close();
+            pcRef.current = null;
+            setError("Erro ao iniciar a chamada. Tente novamente.");
+            setIsConnecting(false);
+          });
+        }
+      }
+    });
+  }, [
+    getChannelName, callerRole, handleOffer, handleAnswer,
+    handleIceCandidateSignal, setupPeerConnection, startRetrying,
+    unsubscribeChannel, closePeerConnection, stopLocalStream, sendSignal,
+  ]);
+
+  const startedRef = useRef(false);
 
   useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
     mountedRef.current = true;
     updateConsultationStatus("waiting");
-    initPeer();
+    initCall();
 
     return () => {
+      startedRef.current = false;
       mountedRef.current = false;
-      connectingRef.current = false;
-      clearCall();
-      destroyPeer();
+      unsubscribeChannel();
+      closePeerConnection();
       stopLocalStream();
       updateConsultationStatus("completed");
     };
-  }, [clearCall, destroyPeer, initPeer, stopLocalStream, updateConsultationStatus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toggleMic = () => {
     if (!localStreamRef.current) return;
@@ -274,13 +429,13 @@ const VideoCall = () => {
   };
 
   const leaveCall = useCallback(async () => {
+    sendSignal({ type: "peer-left" });
     await updateConsultationStatus("completed");
-    clearCall();
-    destroyPeer();
+    unsubscribeChannel();
+    closePeerConnection();
     stopLocalStream();
-    connectingRef.current = false;
     navigate(-1);
-  }, [clearCall, destroyPeer, navigate, stopLocalStream, updateConsultationStatus]);
+  }, [unsubscribeChannel, closePeerConnection, navigate, stopLocalStream, updateConsultationStatus, sendSignal]);
 
   const canRetry = !isConnecting && !isConnected && !callEnded;
 
@@ -307,7 +462,7 @@ const VideoCall = () => {
         <div className="grid flex-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
           <div className="surface-shell flex min-h-[28rem] flex-col overflow-hidden">
             <div className="surface-core relative flex flex-1 items-center justify-center bg-[hsl(var(--panel))]">
-              <video ref={remoteVideoRef} autoPlay playsInline className={`h-full w-full object-cover ${isConnected ? "opacity-100" : "opacity-0"}`} />
+              <video ref={remoteVideoRef} autoPlay playsInline className={`h-full w-full object-cover ${isConnected ? "opacity-100" : "opacity-0"}`} style={{ outline: '3px solid red' }} />
 
               {!isConnected ? (
                 <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
@@ -321,7 +476,7 @@ const VideoCall = () => {
                       {canRetry && (
                         <button
                           type="button"
-                          onClick={() => initPeer()}
+                          onClick={() => initCall()}
                           className="mt-5 rounded-xl bg-[hsl(var(--primary))] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[hsl(var(--primary-strong))]"
                         >
                           Tentar novamente
