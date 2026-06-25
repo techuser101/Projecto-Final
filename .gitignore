@@ -7,3 +7,10 @@ dist/
 .env
 skills-lock.json
 bun.lockb
+
+# Python backend
+venv/
+.venv/
+__pycache__/
+*.pyc
+

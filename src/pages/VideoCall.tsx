@@ -4,6 +4,11 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faMicrophone, faMicrophoneSlash, faPhoneSlash, faSpinner, faVideoSlash } from "@fortawesome/free-solid-svg-icons";
 
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+
+const TURN_URL = import.meta.env.VITE_TURN_URL as string | undefined;
+const TURN_USERNAME = import.meta.env.VITE_TURN_USERNAME as string | undefined;
+const TURN_CREDENTIAL = import.meta.env.VITE_TURN_CREDENTIAL as string | undefined;
 
 const ICE_SERVERS: RTCConfiguration = {
   iceServers: [
@@ -12,11 +17,9 @@ const ICE_SERVERS: RTCConfiguration = {
     { urls: "stun:stun2.l.google.com:19302" },
     { urls: "stun:stun3.l.google.com:19302" },
     { urls: "stun:stun4.l.google.com:19302" },
-    {
-      urls: "turn:relay1.expressturn.com:3478",
-      username: "efRT2T49ER9XKWCMSK",
-      credential: "VO67EZCGOZS3pXK9",
-    },
+    ...(TURN_URL && TURN_USERNAME && TURN_CREDENTIAL
+      ? [{ urls: TURN_URL, username: TURN_USERNAME, credential: TURN_CREDENTIAL }]
+      : []),
   ],
 };
 
@@ -71,9 +74,13 @@ const getMediaStream = async (): Promise<MediaStream> => {
 const VideoCall = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { role: userRole } = useAuth();
 
   const roomParam = searchParams.get("room");
-  const callerRole = searchParams.get("caller") || "unknown";
+  const callerRoleParam = searchParams.get("caller");
+  const callerRole = (callerRoleParam === "medico" || callerRoleParam === "paciente")
+    ? callerRoleParam
+    : userRole === "medico" ? "medico" : "paciente";
 
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(true);
@@ -96,7 +103,12 @@ const VideoCall = () => {
     }
 
     if ("requestVideoFrameCallback" in videoEl) {
-      (videoEl as any).requestVideoFrameCallback((now: number, meta: any) => {
+      const videoWithFrameCallback = videoEl as HTMLVideoElement & {
+        requestVideoFrameCallback: (
+          callback: (now: number, metadata: { width: number; height: number }) => void,
+        ) => void;
+      };
+      videoWithFrameCallback.requestVideoFrameCallback((_now, meta) => {
         console.log(`First ${isLocal ? "local" : "remote"} video frame received!`, meta.width, "x", meta.height);
       });
     }

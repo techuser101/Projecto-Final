@@ -205,7 +205,7 @@ const PatientDashboard = () => {
               subtitle: nextAppointment ? "Próxima agendada" : "Nenhuma agendada",
             },
             {
-              label: "Triagem IA",
+              label: "Concluídas",
               value: appointments.filter(a => a.status?.toLowerCase() === "concluída" || a.status?.toLowerCase() === "concluida").length,
               icon: faHeartbeat,
               iconBg: "bg-rose-50",

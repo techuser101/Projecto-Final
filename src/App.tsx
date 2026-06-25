@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth, AuthProvider } from "@/contexts/AuthContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import bgGif from "@/assets/background.gif";
 import "@/index.css";
 
@@ -341,6 +342,7 @@ const App = () => {
         <BrowserRouter>
           <AuthProvider>
             <AppRoutes />
+            <PwaInstallPrompt />
           </AuthProvider>
         </BrowserRouter>
       </TooltipProvider>

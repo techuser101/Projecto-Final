@@ -54,7 +54,10 @@ const BottomNavigation = ({ role }: BottomNavigationProps) => {
   const items = navItems[role];
 
   return (
-    <nav className="fixed inset-x-0 bottom-4 z-40 px-4 lg:hidden">
+    <nav
+      className="fixed inset-x-0 z-40 px-4 lg:hidden"
+      style={{ bottom: "calc(1rem + env(safe-area-inset-bottom, 0px))" }}
+    >
       <div
         className="mx-auto flex max-w-md items-center justify-between rounded-[1.75rem] px-2 py-2"
         style={{

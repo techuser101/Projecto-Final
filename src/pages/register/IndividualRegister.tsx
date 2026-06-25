@@ -10,6 +10,7 @@ import { SignInPage } from "@/components/ui/sign-in";
 import { clinicIdentity, clinicServiceReferences } from "@/content/clinic";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLuxuryMotion } from "@/hooks/useLuxuryMotion";
+import { supabase } from "@/integrations/supabase/client";
 import patientImg from "@/assets/patient-female.jpg";
 
 const inputGlass = "rounded-2xl border border-border bg-white/5 backdrop-blur-sm transition-colors focus-within:border-white/50 focus-within:bg-white/10 flex items-center";
@@ -48,7 +49,7 @@ const IndividualRegister = () => {
     }
 
     setIsLoading(true);
-    const { error } = await signUp(email, password, {
+    const { error, data } = await signUp(email, password, {
       name,
       phone,
       birthdate,
@@ -59,6 +60,17 @@ const IndividualRegister = () => {
     if (error) {
       toast.error(error.message);
       return;
+    }
+
+    const session = data?.session || (await supabase.auth.getSession()).data?.session;
+    if (session?.user) {
+      await supabase.from("profiles").upsert({
+        id: session.user.id,
+        name,
+        email,
+        phone: phone || null,
+        birthdate: birthdate || null,
+      }, { onConflict: "id" });
     }
 
     toast.success("Conta criada. Verifique o seu email.");
@@ -92,7 +104,7 @@ const IndividualRegister = () => {
             <div className="animate-element animate-delay-400">
               <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Email</label>
               <div className={inputGlass}>
-                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={clinicIdentity.supportEmail} className={inputField + " pl-4"} />
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@exemplo.co.ao" className={inputField + " pl-4"} />
               </div>
             </div>
 

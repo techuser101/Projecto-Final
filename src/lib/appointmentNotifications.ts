@@ -35,7 +35,7 @@ export const createAppointmentNotifications = async (params: {
     supabase.from("notifications").insert({
       user_id: doctorId,
       title: "Nova consulta agendada",
-      body: `Nova consulta de ${specialty} em ${new Date(appointmentDate).toLocaleString("pt-BR")}.`,
+      body: `Nova consulta de ${specialty} em ${new Date(appointmentDate).toLocaleString("pt-PT")}.`,
       type: "appointment_new",
       data: {
         appointment_id: appointmentId,
@@ -47,7 +47,7 @@ export const createAppointmentNotifications = async (params: {
     supabase.from("notifications").insert({
       user_id: patientId,
       title: "Consulta confirmada",
-      body: `Sua consulta de ${specialty} foi confirmada para ${new Date(appointmentDate).toLocaleString("pt-BR")}.`,
+      body: `A sua consulta de ${specialty} foi confirmada para ${new Date(appointmentDate).toLocaleString("pt-PT")}.`,
       type: "appointment_new",
       data: {
         appointment_id: appointmentId,
@@ -93,7 +93,15 @@ const upsertReminder = async (params: {
   });
 };
 
-export const ensureAppointmentReminders = async (userId: string, role: "paciente" | "medico") => {
+export const removeAppointmentReminders = async (appointmentId: string) => {
+  await supabase
+    .from("notifications")
+    .delete()
+    .eq("type", "appointment_reminder")
+    .contains("data", { appointment_id: appointmentId });
+};
+
+export const ensureAppointmentReminders = async (userId: string, role: "paciente" | "medico" | "familia") => {
   const now = new Date();
   const plus24h = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
   const plus1h = new Date(now.getTime() + 60 * 60 * 1000).toISOString();

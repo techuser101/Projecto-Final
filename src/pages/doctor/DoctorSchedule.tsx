@@ -12,6 +12,7 @@ import MobileLayout from "@/components/MobileLayout";
 import { useLuxuryMotion } from "@/hooks/useLuxuryMotion";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { removeAppointmentReminders } from "@/lib/appointmentNotifications";
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
@@ -80,7 +81,10 @@ const DoctorSchedule = () => {
   const todayKey = now.toISOString().slice(0, 10);
 
   const todayAppointments = appointments.filter(
-    (item) => item.appointment_date.slice(0, 10) === todayKey && item.status !== "cancelada",
+    (item) =>
+      item.appointment_date.slice(0, 10) === todayKey &&
+      item.status !== "cancelada" &&
+      new Date(item.appointment_date) > now,
   );
   const upcomingAppointments = appointments.filter(
     (item) =>
@@ -89,7 +93,7 @@ const DoctorSchedule = () => {
       item.status !== "cancelada",
   );
   const pastAppointments = appointments.filter(
-    (item) => new Date(item.appointment_date) < now && item.appointment_date.slice(0, 10) !== todayKey,
+    (item) => new Date(item.appointment_date) < now,
   );
 
   const displayList = tab === "today" ? todayAppointments : tab === "upcoming" ? upcomingAppointments : pastAppointments;
@@ -131,6 +135,7 @@ const DoctorSchedule = () => {
 
         if (error) throw error;
         toast.success("Consulta cancelada.");
+        await removeAppointmentReminders(appointmentId);
         setAppointments((prev) =>
           prev.map((item) => (item.id === appointmentId ? { ...item, status: "cancelada" } : item)),
         );
@@ -267,20 +272,18 @@ const DoctorSchedule = () => {
                           <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3" />
                         </span>
                       </Button>
-                      {tab !== "past" && (
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          className="ml-auto h-9 rounded-lg px-3 text-xs font-medium"
-                          onClick={() => handleCancel(appointment.id)}
-                          data-hover-button
-                        >
-                          <span>Cancelar</span>
-                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/18" data-button-island>
-                            <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3" />
-                          </span>
-                        </Button>
-                      )}
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        className="ml-auto h-9 rounded-lg px-3 text-xs font-medium"
+                        onClick={() => handleCancel(appointment.id)}
+                        data-hover-button
+                      >
+                        <span>Cancelar</span>
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/18" data-button-island>
+                          <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3" />
+                        </span>
+                      </Button>
                     </>
                   )}
                 </div>

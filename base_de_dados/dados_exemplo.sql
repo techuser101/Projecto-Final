@@ -1,0 +1,5 @@
+-- Dados de exemplo (opcional)
+-- Depois de criar o esquema, registe utilizadores pela API:
+--   POST http://localhost:8000/api/v1/auth/register
+--
+-- Ou insira manualmente na tabela utilizadores com palavra-passe encriptada (bcrypt).

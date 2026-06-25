@@ -57,42 +57,6 @@ const DoctorPatients = () => {
         .order("appointment_date", { ascending: false });
 
       if (!appointments || appointments.length === 0) {
-        const { data: allPatientRoles } = await supabase
-          .from("user_roles")
-          .select("user_id")
-          .eq("role", "paciente");
-
-        if (allPatientRoles?.length) {
-          const { data: profiles } = await supabase
-            .from("profiles")
-            .select("id, name, email, phone, avatar_url")
-            .in("id", allPatientRoles.map((item) => item.user_id));
-
-          if (profiles) {
-            const ids = profiles.map((item) => item.id);
-            const { data: triages } = await supabase
-              .from("triage_sessions")
-              .select("id, patient_id")
-              .in("patient_id", ids);
-
-            const triageCountByPatient: Record<string, number> = {};
-            (triages || []).forEach((item) => {
-              triageCountByPatient[item.patient_id] = (triageCountByPatient[item.patient_id] || 0) + 1;
-            });
-
-            setPatients(
-              profiles.map((item) => ({
-                id: item.id,
-                name: item.name || item.email || "Paciente",
-                email: item.email || "",
-                phone: item.phone || null,
-                avatar_url: item.avatar_url,
-                triageCount: triageCountByPatient[item.id] || 0,
-              })),
-            );
-          }
-        }
-
         setLoading(false);
         return;
       }

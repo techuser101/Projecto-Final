@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useRef, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
@@ -12,7 +12,7 @@ interface AuthContextType {
   role: AppRole;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: unknown }>;
-  signUp: (email: string, password: string, metadata?: Record<string, unknown>) => Promise<{ error: unknown }>;
+  signUp: (email: string, password: string, metadata?: Record<string, unknown>) => Promise<{ error: unknown; data?: { session: Session | null } }>;
   signOut: () => Promise<void>;
 }
 
@@ -30,6 +30,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [profile, setProfile] = useState<Record<string, unknown> | null>(null);
   const [role, setRole] = useState<AppRole>("paciente");
   const [loading, setLoading] = useState(true);
+  const mountedRef = useRef(true);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
@@ -38,20 +45,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(session?.user ?? null);
 
         if (session?.user) {
+          timersRef.current.forEach(clearTimeout);
+          timersRef.current = [];
+
           // Defer data fetching to avoid deadlock
-          setTimeout(async () => {
+          const timer = setTimeout(async () => {
             const { data: profileData } = await supabase
               .from("profiles")
               .select("*")
               .eq("id", session.user.id)
               .single();
-            setProfile(profileData);
+            if (mountedRef.current) setProfile(profileData);
 
             const { data: roles } = await supabase
               .from("user_roles")
               .select("role")
               .eq("user_id", session.user.id);
 
+            if (!mountedRef.current) return;
             if (roles && roles.length > 0) {
               // Priority: admin > medico > paciente
               if (roles.some((r: { role: string }) => r.role === "admin")) setRole("admin");
@@ -61,6 +72,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             }
             setLoading(false);
           }, 0);
+          timersRef.current.push(timer);
         } else {
           setProfile(null);
           setRole("paciente");
@@ -73,7 +85,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (!session) setLoading(false);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      timersRef.current.forEach(clearTimeout);
+      timersRef.current = [];
+    };
   }, []);
 
   const signIn = async (email: string, password: string) => {
@@ -82,7 +98,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signUp = async (email: string, password: string, metadata?: Record<string, unknown>) => {
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -90,7 +106,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         emailRedirectTo: window.location.origin,
       },
     });
-    return { error };
+    return { error, data: { session: data?.session ?? null } };
   };
 
   const signOut = async () => {

@@ -194,6 +194,11 @@
   }
 }
 
+@keyframes pulse {
+  from { transform: scaleY(0.4); }
+  to { transform: scaleY(1); }
+}
+
 .animate-pulse-soft {
   animation: pulse-soft 2.8s ease-in-out infinite;
 }

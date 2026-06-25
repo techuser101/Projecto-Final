@@ -65,7 +65,7 @@ const DoctorRegister = () => {
       hospital,
     };
 
-    const { error } = await signUp(email, password, metadata);
+    const { error, data } = await signUp(email, password, metadata);
     setIsLoading(false);
 
     if (error) {
@@ -73,12 +73,25 @@ const DoctorRegister = () => {
       return;
     }
 
-    setTimeout(async () => {
-      const { data: authData } = await supabase.auth.getSession();
-      if (authData.session?.user) {
-        await supabase.from("user_roles").update({ role: "medico" as never }).eq("user_id", authData.session.user.id);
-      }
-    }, 1000);
+    const session = data?.session || (await supabase.auth.getSession()).data?.session;
+    if (session?.user) {
+      const userId = session.user.id;
+      await Promise.all([
+        supabase.from("profiles").upsert({
+          id: userId,
+          name,
+          email,
+          phone: phone || null,
+          birthdate: birthdate || null,
+          specialty: specialty || null,
+        }, { onConflict: "id" }),
+        supabase.from("user_roles").delete().eq("user_id", userId),
+        supabase.from("user_roles").insert({
+          user_id: userId,
+          role: "medico",
+        }),
+      ]);
+    }
 
     toast.success("Conta médica criada. Verifique o seu email.");
     navigate("/login");
@@ -112,7 +125,7 @@ const DoctorRegister = () => {
               <div className="animate-element animate-delay-400">
                 <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Email profissional</label>
                 <div className={inputGlass}>
-                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={clinicIdentity.supportEmail} className={inputField + " pl-4"} />
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="profissional@exemplo.co.ao" className={inputField + " pl-4"} />
                 </div>
               </div>
 

@@ -139,31 +139,6 @@ const checkPatientAvailability = async (patientId: string, date: string, time: s
   return { available: (count || 0) === 0 };
 };
 
-function speakChunk(text: string) {
-  if (!window.speechSynthesis) return;
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voices = window.speechSynthesis.getVoices();
-  const preferred =
-    voices.find((voice) => voice.lang.startsWith("pt") && /google|natural|high/i.test(voice.name)) ||
-    voices.find((voice) => voice.lang.startsWith("pt")) ||
-    voices.find((voice) => !voice.localService) ||
-    voices[0];
-  if (preferred) utterance.voice = preferred;
-  utterance.lang = "pt-PT";
-  window.speechSynthesis.speak(utterance);
-}
-
-function speakFromStart(fullText: string) {
-  if (!window.speechSynthesis) return;
-  const cleaned = fullText
-    .replace(/<TRIAGE_RESULT>[\s\S]*?<\/TRIAGE_RESULT>/g, "")
-    .replace(/<BOOK_APPOINTMENT>[\s\S]*?<\/BOOK_APPOINTMENT>/g, "")
-    .trim();
-  if (!cleaned) return;
-  window.speechSynthesis.cancel();
-  cleaned.split(/(?<=[.!?])\s+/).filter(Boolean).forEach((sentence) => speakChunk(sentence.trim()));
-}
-
 function sanitizeAssistantContent(content: string) {
   return content
     .replace(/<TRIAGE_RESULT>[\s\S]*?<\/TRIAGE_RESULT>/g, "")
@@ -175,19 +150,6 @@ function formatMessageTime(createdAt?: string) {
   const value = createdAt ? new Date(createdAt) : new Date();
   return value.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
 }
-
-const Waveform = ({ active }: { active: boolean }) => (
-  <div className="flex h-10 items-center justify-center gap-1.5">
-    {Array.from({ length: 14 }).map((_, index) => (
-      <motion.div
-        key={index}
-        className="w-1 rounded-full bg-[hsl(var(--primary))]"
-        animate={active ? { height: [6, 28 + Math.random() * 10, 8], opacity: [0.35, 1, 0.35] } : { height: 6, opacity: 0.22 }}
-        transition={{ duration: active ? 0.42 + Math.random() * 0.18 : 0.3, repeat: active ? Infinity : 0, repeatType: "reverse", ease: "easeInOut", delay: index * 0.05 }}
-      />
-    ))}
-  </div>
-);
 
 const AITriage = () => {
   const navigate = useNavigate();
@@ -210,6 +172,8 @@ const AITriage = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const triageSavedRef = useRef(false);
+  const synthRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   useEffect(() => {
     if (isStreaming) {
@@ -228,6 +192,32 @@ const AITriage = () => {
     const { error } = await supabase.from("triage_conversations").insert({ patient_id: user.id, session_id: sessionId, role, content: content.trim() });
     if (error) console.error("Failed to persist triage message:", error);
   }, [user]);
+
+  const speakText = useCallback((text: string) => {
+    window.speechSynthesis.cancel();
+    const cleaned = text
+      .replace(/<TRIAGE_RESULT>[\s\S]*?<\/TRIAGE_RESULT>/g, "")
+      .replace(/<BOOK_APPOINTMENT>[\s\S]*?<\/BOOK_APPOINTMENT>/g, "")
+      .trim();
+    if (!cleaned) return;
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => v.lang.startsWith("pt") && /google|natural/i.test(v.name)) ||
+      voices.find((v) => v.lang.startsWith("pt")) ||
+      voices[0];
+    if (preferred) utterance.voice = preferred;
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    synthRef.current = utterance;
+    window.speechSynthesis.speak(utterance);
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    window.speechSynthesis.cancel();
+    setIsSpeaking(false);
+  }, []);
 
   const loadHistory = useCallback(async (): Promise<TriageHistoryItem[]> => {
     if (!user) return [];
@@ -339,6 +329,8 @@ const AITriage = () => {
     setIsStreaming(true);
     triageSavedRef.current = false;
     const apiMessages = conversation.map((message) => ({ role: message.role, content: message.content }));
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60000);
     try {
       const { data: authData } = await supabase.auth.getSession();
       const accessToken = authData.session?.access_token;
@@ -346,6 +338,7 @@ const AITriage = () => {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
         body: JSON.stringify({ messages: apiMessages }),
+        signal: controller.signal,
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
@@ -404,7 +397,7 @@ const AITriage = () => {
         }
       }
       const sanitizedAssistant = sanitizeAssistantContent(assistantContent);
-      if (voiceMode && assistantContent) speakFromStart(assistantContent);
+      if (assistantContent) speakText(assistantContent);
       if (sanitizedAssistant.trim()) await persistMessage(sessionId, "assistant", sanitizedAssistant);
       if (detectedTriageResult && !triageSavedRef.current) {
         triageSavedRef.current = true;
@@ -413,11 +406,16 @@ const AITriage = () => {
       if (detectedBooking) setAppointmentPending(detectedBooking);
       await loadHistory();
     } catch (error: unknown) {
-      toast.error((error as { message?: string }).message || "Erro na comunicação com a IA");
+      if ((error as { name?: string }).name === "AbortError") {
+        toast.error("A resposta está a demorar muito. Tente novamente.");
+      } else {
+        toast.error((error as { message?: string }).message || "Erro na comunicação com a IA");
+      }
     } finally {
+      clearTimeout(timeoutId);
       setIsStreaming(false);
     }
-  }, [loadHistory, persistMessage, saveTriageToSupabase, voiceMode]);
+  }, [loadHistory, persistMessage, saveTriageToSupabase, speakText]);
 
   const sendMessage = useCallback((text: string) => {
     const trimmed = text.trim();
@@ -472,40 +470,81 @@ const AITriage = () => {
   }, [loadHistory, user]);
 
   const startListening = useCallback(() => {
-    const SpeechRecognition = ((window as unknown as Record<string, unknown>).SpeechRecognition ||
-      (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as new () => SpeechRecognitionInstance;
-    if (!SpeechRecognition) {
+    const SpeechRecognitionCtor = (
+      (window as unknown as Record<string, unknown>).SpeechRecognition ||
+      (window as unknown as Record<string, unknown>).webkitSpeechRecognition
+    ) as new () => SpeechRecognitionInstance;
+
+    if (!SpeechRecognitionCtor) {
       toast.error("O navegador não suporta reconhecimento de voz");
+      setVoiceMode(false);
       return;
     }
-    const recognition = new SpeechRecognition();
+
+    // Always create a fresh instance — never reuse old one
+    if (recognitionRef.current) {
+      try { recognitionRef.current.abort(); } catch { /* ignore */ }
+      recognitionRef.current = null;
+    }
+
+    const recognition = new SpeechRecognitionCtor();
     recognition.lang = "pt-PT";
-    recognition.continuous = false;
+    recognition.continuous = true;        // keep listening until manually stopped
     recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
     let finalTranscript = "";
+
     recognition.onresult = (event: SpeechRecognitionEvent) => {
       let interim = "";
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        if (event.results[index].isFinal) finalTranscript += event.results[index][0].transcript;
-        else interim += event.results[index][0].transcript;
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript + " ";
+        } else {
+          interim += event.results[i][0].transcript;
+        }
       }
-      setInput(finalTranscript + interim);
+      setInput((finalTranscript + interim).trim());
     };
+
     recognition.onend = () => {
+      // If voiceMode is still active, restart automatically (handles browser timeout)
       setIsListening(false);
-      if (finalTranscript.trim()) sendMessage(finalTranscript.trim());
+      if (recognitionRef.current && voiceMode) {
+        try {
+          recognition.start();
+          setIsListening(true);
+        } catch { /* already started */ }
+      }
     };
-    recognition.onerror = () => setIsListening(false);
+
+    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+      if (event.error === "no-speech" || event.error === "audio-capture") {
+        // Silently restart on no-speech
+        setIsListening(false);
+        return;
+      }
+      setIsListening(false);
+      setVoiceMode(false);
+      toast.error("Erro no microfone. Tente novamente.");
+    };
+
     recognitionRef.current = recognition;
-    recognition.start();
-    setIsListening(true);
-  }, [sendMessage]);
+    try {
+      recognition.start();
+      setIsListening(true);
+    } catch {
+      toast.error("Não foi possível iniciar o microfone.");
+      setVoiceMode(false);
+    }
+  }, [voiceMode]);
 
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
+      try { recognitionRef.current.abort(); } catch { /* ignore */ }
+      recognitionRef.current = null;
     }
+    setIsListening(false);
   }, []);
 
   useEffect(() => {
@@ -516,7 +555,7 @@ const AITriage = () => {
     if (!window.speechSynthesis) return;
     window.speechSynthesis.getVoices();
     window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
-    return () => window.speechSynthesis.cancel();
+    return () => { window.speechSynthesis.cancel(); setIsSpeaking(false); };
   }, []);
 
   useEffect(() => {
@@ -533,25 +572,22 @@ const AITriage = () => {
   useEffect(() => {
     if (!voiceMode) {
       stopListening();
-      window.speechSynthesis.cancel();
       return;
     }
-    if (!isStreaming && messages.length === 0) startListening();
-    return () => stopListening();
-  }, [isStreaming, messages.length, startListening, stopListening, voiceMode]);
-
-  const toggleMic = () => {
-    if (isListening) {
+    // Only start listening when not streaming
+    if (!isStreaming) {
+      startListening();
+    } else {
+      // Pause listening while AI is responding
       stopListening();
-      if (input.trim()) sendMessage(input.trim());
-      return;
     }
-    startListening();
-  };
+    return () => stopListening();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceMode, isStreaming]);
 
   return (
     <MobileLayout role="paciente" hideNav>
-      <div ref={triageRef} className="mx-auto flex h-screen max-w-6xl flex-col bg-background">
+      <div ref={triageRef} className="mx-auto flex h-screen max-w-6xl flex-col">
         <header className="flex items-center justify-between px-4 py-3 md:px-6">
           <button
             onClick={() => navigate("/paciente")}
@@ -686,58 +722,136 @@ const AITriage = () => {
               )}
             </div>
 
-            <div className="border-t border-border bg-background/80 px-2 py-4 backdrop-blur-sm">
+            <div className="border-t border-border bg-background/80 px-4 py-4 backdrop-blur-sm">
+              {/* Voice mode active indicator — like Claude's audio UI */}
               <AnimatePresence>
                 {voiceMode && (
                   <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="mb-3"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    className="mb-3 flex flex-col items-center gap-3"
                   >
-                    <div className="flex items-center justify-center gap-2 rounded-xl bg-[hsl(var(--primary-soft))] px-4 py-2 text-xs text-[hsl(var(--primary-strong))]">
-                      <Waveform active={isListening || isStreaming} />
-                      <span>{isListening ? "A ouvir..." : isStreaming ? "A processar..." : "Modo voz activo"}</span>
+                    {/* Animated waveform orb */}
+                    <div className="relative flex h-20 w-20 items-center justify-center">
+                      {/* Outer pulse rings */}
+                      {isListening && (
+                        <>
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[hsl(var(--primary))] opacity-10" />
+                          <span className="absolute inline-flex h-3/4 w-3/4 animate-ping rounded-full bg-[hsl(var(--primary))] opacity-15 [animation-delay:150ms]" />
+                        </>
+                      )}
+                      {/* Main orb button — tap to stop */}
+                      <button
+                        type="button"
+                        onClick={() => setVoiceMode(false)}
+                        className={`relative z-10 flex h-16 w-16 items-center justify-center rounded-full shadow-lg transition-all duration-200 ${
+                          isListening
+                            ? "bg-[hsl(var(--primary))] text-white scale-105"
+                            : "bg-[hsl(var(--primary-soft))] text-[hsl(var(--primary-strong))]"
+                        }`}
+                      >
+                        {isListening
+                          ? <MicrophoneSlash className="h-7 w-7" weight="fill" />
+                          : <Microphone className="h-7 w-7" weight="fill" />
+                        }
+                      </button>
                     </div>
+                    {/* Status text */}
+                    <p className="text-sm font-medium text-[hsl(var(--primary-strong))]">
+                      {isListening ? "A ouvir... toque para parar" : isStreaming ? "A processar..." : "Toque no microfone para falar"}
+                    </p>
+                    {/* Inline waveform bars when listening */}
+                    {isListening && (
+                      <div className="flex items-center gap-[3px]">
+                        {[3, 5, 8, 5, 9, 4, 7, 5, 3, 6, 8, 4].map((h, i) => (
+                          <span
+                            key={i}
+                            className="w-[3px] rounded-full bg-[hsl(var(--primary))] opacity-80"
+                            style={{
+                              height: `${h * 2}px`,
+                              animation: `pulse 0.8s ease-in-out ${i * 60}ms infinite alternate`,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {/* Show send button when transcript has content */}
+                    {input.trim() && !isStreaming && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopListening();
+                          sendMessage(input.trim());
+                          setVoiceMode(false);
+                        }}
+                        className="mt-1 flex items-center gap-2 rounded-full bg-[hsl(var(--primary))] px-5 py-2 text-sm font-medium text-white shadow transition-opacity hover:opacity-90"
+                      >
+                        <PaperPlaneTilt className="h-4 w-4" weight="fill" />
+                        Enviar
+                      </button>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              <div className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => setVoiceMode(!voiceMode)}
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${voiceMode ? "bg-[hsl(var(--primary))] text-white" : "text-muted-foreground hover:bg-accent"}`}
-                >
-                  {voiceMode ? <MicrophoneSlash className="h-5 w-5" weight="bold" /> : <Microphone className="h-5 w-5" weight="bold" />}
-                </button>
+              {/* Input row — hidden when voice mode active */}
+              {!voiceMode && (
+                <div className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm">
+                  {/* Mic button — enters voice mode */}
+                  <button
+                    type="button"
+                    onClick={() => setVoiceMode(true)}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent"
+                    title="Falar em vez de escrever"
+                  >
+                    <Microphone className="h-5 w-5" weight="bold" />
+                  </button>
 
-                <textarea
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      sendMessage(input);
+                  <textarea
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        sendMessage(input);
+                      }
+                    }}
+                    placeholder="Descreva os seus sintomas..."
+                    rows={1}
+                    className="max-h-32 flex-1 resize-none bg-transparent px-2 py-2.5 text-sm outline-none placeholder:text-muted-foreground"
+                    style={{ minHeight: "40px" }}
+                  />
+
+                  {/* Stop AI speaking — only visible when AI is talking */}
+                  {isSpeaking && (
+                    <button
+                      type="button"
+                      onClick={stopSpeaking}
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-500 transition-colors hover:bg-red-100"
+                      title="Parar leitura em voz alta"
+                    >
+                      <X className="h-5 w-5" weight="bold" />
+                    </button>
+                  )}
+
+                  {/* Send */}
+                  <button
+                    type="button"
+                    onClick={() => sendMessage(input)}
+                    disabled={!input.trim() || isStreaming}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-[hsl(var(--primary))] text-white transition-all hover:opacity-90 disabled:opacity-50"
+                  >
+                    {isStreaming
+                      ? <SpinnerGap className="h-5 w-5 animate-spin" weight="bold" />
+                      : <PaperPlaneTilt className="h-5 w-5" weight="fill" />
                     }
-                  }}
-                  placeholder="Descreva os seus sintomas..."
-                  rows={1}
-                  className="max-h-32 flex-1 resize-none bg-transparent px-2 py-2.5 text-sm outline-none placeholder:text-muted-foreground"
-                  style={{ minHeight: "40px" }}
-                />
+                  </button>
+                </div>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => sendMessage(input)}
-                  disabled={!input.trim() || isStreaming}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-[hsl(var(--primary))] text-white transition-all hover:opacity-90 disabled:opacity-50"
-                >
-                  {isStreaming ? <SpinnerGap className="h-5 w-5 animate-spin" weight="bold" /> : <PaperPlaneTilt className="h-5 w-5" weight="fill" />}
-                </button>
-              </div>
-
-              {messages.length === 0 && (
+              {/* Quick prompts */}
+              {messages.length === 0 && !voiceMode && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {quickPrompts.slice(0, 3).map((prompt) => (
                     <button

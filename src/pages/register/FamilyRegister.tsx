@@ -17,6 +17,7 @@ import { SignInPage } from "@/components/ui/sign-in";
 import { clinicIdentity } from "@/content/clinic";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLuxuryMotion } from "@/hooks/useLuxuryMotion";
+import { supabase } from "@/integrations/supabase/client";
 import familyImg from "@/assets/family-illustration.png";
 
 interface FamilyMember {
@@ -37,6 +38,7 @@ const FamilyRegister = () => {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [members, setMembers] = useState<FamilyMember[]>([{ id: 1, name: "", relation: "", birthdate: "" }]);
 
@@ -60,13 +62,18 @@ const FamilyRegister = () => {
       return;
     }
 
+    if (password !== confirmPassword) {
+      toast.error("As senhas não coincidem.");
+      return;
+    }
+
     if (password.length < 6) {
       toast.error("A senha precisa de pelo menos 6 caracteres.");
       return;
     }
 
     setIsLoading(true);
-    const { error } = await signUp(email, password, {
+    const { error, data } = await signUp(email, password, {
       name: familyName,
       phone,
       family_members: members.filter((member) => member.name),
@@ -76,6 +83,40 @@ const FamilyRegister = () => {
     if (error) {
       toast.error(error.message);
       return;
+    }
+
+    const session = data?.session || (await supabase.auth.getSession()).data?.session;
+    if (session?.user) {
+      await supabase.from("profiles").upsert({
+        id: session.user.id,
+        name: familyName,
+        email,
+        phone: phone || null,
+      }, { onConflict: "id" });
+
+      await supabase.from("user_roles").delete().eq("user_id", session.user.id);
+      const { error: roleError } = await supabase
+        .from("user_roles")
+        .insert({ user_id: session.user.id, role: "familia" });
+
+      if (roleError) {
+        toast.error("Conta criada, mas não foi possível definir o perfil familiar.");
+      }
+
+      const validMembers = members.filter((member) => member.name.trim());
+      if (validMembers.length > 0) {
+        const { error: depsError } = await supabase.from("dependents").insert(
+          validMembers.map((member) => ({
+            owner_id: session.user.id,
+            name: member.name.trim(),
+            relation: member.relation.trim() || "Familiar",
+            birthdate: member.birthdate || "2000-01-01",
+          })),
+        );
+        if (depsError) {
+          toast.error("Conta criada, mas houve erro ao guardar dependentes. Adicione-os manualmente.");
+        }
+      }
     }
 
     toast.success("Conta familiar criada. Verifique o seu email.");
@@ -110,7 +151,7 @@ const FamilyRegister = () => {
               <div className="animate-element animate-delay-400">
                 <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Email principal</label>
                 <div className={inputGlass}>
-                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={clinicIdentity.supportEmail} className={inputField + " pl-4"} />
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="responsavel@exemplo.co.ao" className={inputField + " pl-4"} />
                 </div>
               </div>
 
@@ -126,6 +167,13 @@ const FamilyRegister = () => {
               <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Senha principal</label>
               <div className={inputGlass}>
                 <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Defina a senha do responsável" className={inputField + " pl-4"} />
+              </div>
+            </div>
+
+            <div className="animate-element animate-delay-500">
+              <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Confirmar senha</label>
+              <div className={inputGlass}>
+                <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Repita a senha" className={inputField + " pl-4"} />
               </div>
             </div>
           </div>

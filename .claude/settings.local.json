@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx supabase:*)",
+      "Bash(curl:*)",
+      "WebSearch",
+      "WebFetch(domain:docs.livekit.io)",
+      "Bash(npm install:*)",
+      "Bash(echo \"exit code: $?\")",
+      "Bash(pip install:*)",
+      "Bash(npx tsc:*)",
+      "Bash(pip show:*)",
+      "Bash(python agent.py dev)",
+      "Bash(python -c \"from livekit.agents.multimodal import MultimodalAgent; print\\('MultimodalAgent imported'\\)\")",
+      "Bash(python -c \"import livekit.agents; print\\(dir\\(livekit.agents\\)\\)\")",
+      "Bash(python -c \"from livekit.agents import voice; print\\(dir\\(voice\\)\\)\")",
+      "Bash(python -c \"from livekit.plugins import openai; print\\(dir\\(openai\\)\\)\")",
+      "Bash(python -c \"from livekit.plugins.openai import realtime; print\\(dir\\(realtime\\)\\)\")",
+      "Bash(python:*)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill:*)",
+      "Bash(echo \"Agent PID: $!\")",
+      "Bash(agent.py:*)",
+      "Bash(npm run:*)",
+      "Bash(dir *)"
+    ]
+  }
+}

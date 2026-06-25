@@ -42,6 +42,7 @@ import {
   createAppointmentNotifications,
   ensureAppointmentReminders,
   findAvailableDoctor,
+  removeAppointmentReminders,
 } from "@/lib/appointmentNotifications";
 import { cn } from "@/lib/utils";
 
@@ -50,10 +51,10 @@ const JOIN_TAIL_MS = 90 * 60 * 1000;
 const BOOKING_STEPS = 5;
 
 const DEMO_DOCTORS = [
-  { id: "demo-manuel", name: "Manuel Costa", avatar_url: null as string | null },
-  { id: "demo-sofia", name: "Sofia Mendes", avatar_url: null },
-  { id: "demo-antonio", name: "António Baptista", avatar_url: null },
-  { id: "demo-isabel", name: "Isabel Ferreira", avatar_url: null },
+  { id: "demo-manuel", name: "Manuel Costa", avatar_url: null as string | null, specialty: "Clínica Geral" },
+  { id: "demo-sofia", name: "Sofia Mendes", avatar_url: null, specialty: "Pediatria" },
+  { id: "demo-antonio", name: "António Baptista", avatar_url: null, specialty: "Cardiologia" },
+  { id: "demo-isabel", name: "Isabel Ferreira", avatar_url: null, specialty: "Dermatologia" },
 ] as const;
 
 type TabKey = "upcoming" | "past" | "cancelled";
@@ -73,6 +74,7 @@ interface DoctorOption {
   id: string;
   name: string;
   avatar_url: string | null;
+  specialty?: string;
 }
 
 function isTeleconsulta(type: string | null | undefined): boolean {
@@ -281,7 +283,8 @@ const PatientAppointments = () => {
       .from("appointments")
       .select("*, doctor:profiles(name, avatar_url)")
       .eq("patient_id", user.id)
-      .order("appointment_date", { ascending: true });
+      .order("appointment_date", { ascending: true })
+      .limit(100);
 
     if (error) {
       setLoadError("Não foi possível carregar as consultas. Tente novamente.");
@@ -329,14 +332,21 @@ const PatientAppointments = () => {
       return;
     }
     const ids = roles.map((r) => r.user_id);
-    const { data: profiles } = await supabase.from("profiles").select("id, name, avatar_url").in("id", ids);
+    const { data: profiles } = await supabase.from("profiles").select("id, name, avatar_url, specialty").in("id", ids);
+
+    let doctorList: DoctorOption[];
     if (profiles?.length) {
-      setDoctors(profiles.map((p) => ({ id: p.id, name: p.name, avatar_url: p.avatar_url })));
+      doctorList = profiles.map((p) => ({ id: p.id, name: p.name, avatar_url: p.avatar_url, specialty: p.specialty || "" }));
+      if (bookSpecialty) {
+        const matching = doctorList.filter((d) => d.specialty === bookSpecialty);
+        if (matching.length > 0) doctorList = matching;
+      }
+      setDoctors(doctorList);
     } else {
       setDoctors([...DEMO_DOCTORS]);
     }
     setLoadingDoctors(false);
-  }, []);
+  }, [bookSpecialty]);
 
   useEffect(() => {
     if (showBooking && step === 2) void loadDoctors();
@@ -456,6 +466,7 @@ const PatientAppointments = () => {
       toast.error("Não foi possível cancelar a consulta.");
     } else {
       toast.success("Consulta cancelada.");
+      await removeAppointmentReminders(cancelTarget.id);
       await refreshAppointments();
     }
     setCancellingId(null);
@@ -714,7 +725,7 @@ const PatientAppointments = () => {
                           </div>
                           <div>
                             <p className="font-medium text-[var(--color-text)]">{doctorDisplayName(doc.name)}</p>
-                            <p className="text-xs text-[var(--color-success)]">Disponível</p>
+                            <p className="text-xs text-[var(--color-text-2)]">{doc.specialty || "Disponível"}</p>
                           </div>
                         </button>
                       ))
