@@ -31,6 +31,8 @@ import { toast } from "sonner";
 
 const SUPABASE_URL = "https://itjqauaizzetcalgvuoh.supabase.co";
 const AI_TRIAGE_URL = `${SUPABASE_URL}/functions/v1/ai-triage`;
+console.log("SUPABASE_URL:", SUPABASE_URL);
+console.log("AI_TRIAGE_URL:", AI_TRIAGE_URL);
 
 interface ChatMessage {
   id: string;
