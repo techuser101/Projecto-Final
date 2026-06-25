@@ -29,7 +29,7 @@ import {
 } from "@/lib/appointmentNotifications";
 import { toast } from "sonner";
 
-const AI_TRIAGE_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-triage`;
+const AI_TRIAGE_URL = "https://itjqauaizzetcalgvuoh.supabase.co/functions/v1/ai-triage";
 
 interface ChatMessage {
   id: string;

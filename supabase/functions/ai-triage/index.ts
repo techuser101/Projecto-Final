@@ -7,7 +7,17 @@ const corsHeaders = {
 };
 
 serve(async (req) => {
+  console.log("Request method:", req.method);
+  console.log("Request URL:", req.url);
+  
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed. Use POST." }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   try {
     const { messages } = await req.json();
