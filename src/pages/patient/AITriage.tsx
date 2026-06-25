@@ -29,7 +29,8 @@ import {
 } from "@/lib/appointmentNotifications";
 import { toast } from "sonner";
 
-const AI_TRIAGE_URL = "https://itjqauaizzetcalgvuoh.supabase.co/functions/v1/ai-triage";
+const SUPABASE_URL = "https://itjqauaizzetcalgvuoh.supabase.co";
+const AI_TRIAGE_URL = `${SUPABASE_URL}/functions/v1/ai-triage`;
 
 interface ChatMessage {
   id: string;
@@ -334,6 +335,7 @@ const AITriage = () => {
     try {
       const { data: authData } = await supabase.auth.getSession();
       const accessToken = authData.session?.access_token;
+      console.log("Fetching from:", AI_TRIAGE_URL);
       const response = await fetch(AI_TRIAGE_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
